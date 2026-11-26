@@ -24,11 +24,13 @@ const CHEER_SOUND_URL = '';
 const SHEET_PEOPLE = '參加者';
 const SHEET_GIFTS = '禮物';
 const SHEET_WINNERS = '中獎紀錄';
+const SHEET_ROLES = '身分';   // 選填：姓名 | 身分（基督徒／新朋友／慕道友…），用來做出席統計
 
 const HEADERS = {};
 HEADERS[SHEET_PEOPLE] = ['姓名', '報到時間', '感恩的事', '臨時加入'];
 HEADERS[SHEET_GIFTS] = ['禮物', '數量', '提供者', '現場新增'];
 HEADERS[SHEET_WINNERS] = ['時間', '姓名', '禮物', '批次', '參加者列', '禮物列', 'ID'];
+HEADERS[SHEET_ROLES] = ['姓名', '身分'];
 
 function doGet() {
   setup();
@@ -93,12 +95,14 @@ function withLock_(fn) {
 }
 
 function readState_() {
+  const roles = {};
+  if (sheet_(SHEET_ROLES)) rows_(SHEET_ROLES).forEach(function (r) { const n = str_(r[0]); if (n && str_(r[1])) roles[n] = str_(r[1]); });
   const people = [];
   rows_(SHEET_PEOPLE).forEach(function (r, i) {
     const name = str_(r[0]);
     if (!name) return;
     const t = ms_(r[1]);
-    people.push({ id: i + 2, name: name, checkedIn: t > 0, time: t, thanks: str_(r[2]), walkin: yes_(r[3]) });
+    people.push({ id: i + 2, name: name, checkedIn: t > 0, time: t, thanks: str_(r[2]), walkin: yes_(r[3]), role: roles[name] || '' });
   });
 
   const winners = [];

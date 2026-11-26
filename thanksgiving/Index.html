@@ -305,7 +305,7 @@ const Mock = (() => {
     const now = Date.now();
     return {
       version: now,
-      people: NAMES.map((n, i) => ({ id: i + 2, name: n, time: i < THANKS.length ? now - (THANKS.length - i) * 97000 : 0, thanks: THANKS[i] || '', walkin: false })),
+      people: NAMES.map((n, i) => ({ id: i + 2, name: n, time: i < THANKS.length ? now - (THANKS.length - i) * 97000 : 0, thanks: THANKS[i] || '', walkin: false, role: i % 3 === 2 ? '新朋友' : i === 7 ? '慕道友' : i === 30 ? '' : '基督徒' })),
       gifts: GIFTS.map((g, i) => ({ id: i + 2, name: g[0], qty: g[1], giver: g[2], onsite: false })),
       winners: []
     };
@@ -319,7 +319,7 @@ const Mock = (() => {
     const used = {}; db.winners.forEach(w => used[w.giftId] = (used[w.giftId] || 0) + 1);
     return {
       version: db.version,
-      people: db.people.map(p => ({ id: p.id, name: p.name, checkedIn: !!p.time, time: p.time, thanks: p.thanks, walkin: p.walkin })),
+      people: db.people.map(p => ({ id: p.id, name: p.name, checkedIn: !!p.time, time: p.time, thanks: p.thanks, walkin: p.walkin, role: p.role || '' })),
       gifts: db.gifts.map(g => Object.assign({}, g, { remaining: Math.max(0, g.qty - (used[g.id] || 0)) })),
       winners: db.winners.slice()
     };
@@ -1074,7 +1074,7 @@ function viewScreen() {
 function viewAdmin() {
   document.body.className = 'v-admin';
   const stats = el('div', { class: 'stats' });
-  const winBox = el('div', { class: 'box' }), giftBox = el('div', { class: 'box' }), pplBox = el('div', { class: 'box' });
+  const attBox = el('div', { class: 'box' }), winBox = el('div', { class: 'box' }), giftBox = el('div', { class: 'box' }), pplBox = el('div', { class: 'box' });
   const q = el('input', { type: 'search', placeholder: '搜尋姓名…', style: 'padding:8px 10px;border:1px solid #ecdcc8;border-radius:10px;font-size:15px;width:min(260px,100%)' });
   const pplTable = el('div');
   const gName = el('input', { placeholder: '禮物名稱' }), gQty = el('input', { type: 'number', min: 1, value: 1, style: 'width:70px' }), gGiver = el('input', { placeholder: '提供者' });
@@ -1086,7 +1086,7 @@ function viewAdmin() {
       el('a', { href: pageUrl('screen'), target: '_blank' }, '🖥 投影幕'),
       el('a', { href: pageUrl('qr'), target: '_blank' }, '🔳 QR Code 海報'),
       URLS.sheet ? el('a', { href: URLS.sheet, target: '_blank' }, '📊 Google 試算表') : null),
-    stats, winBox,
+    stats, attBox, winBox,
     el('div', { class: 'box' }, el('h2', { text: '👥 參加者' }), q, pplTable),
     giftBox,
     el('div', { class: 'box' },
@@ -1110,6 +1110,7 @@ function viewAdmin() {
       el('div', { class: 'stat' }, el('b', { text: `${leftG} / ${totalG}` }), el('span', { text: '剩餘禮物 / 總份數' })),
       el('div', { class: 'stat' }, el('b', { text: st.winners.length }), el('span', { text: '已中獎' })));
 
+    renderAttendance();
     winBox.replaceChildren(el('h2', { text: `🏆 中獎紀錄（${st.winners.length}）` }),
       st.winners.length ? el('table', {}, el('tr', {}, ['時間', '姓名', '禮物', ''].map(t => el('th', { text: t }))),
         st.winners.slice().reverse().map(w => el('tr', {}, el('td', { text: hhmm(w.time) }), el('td', { text: w.name }), el('td', { text: w.gift }),
@@ -1136,6 +1137,39 @@ function viewAdmin() {
         el('td', { text: p.thanks })))));
   }
   q.addEventListener('input', renderPeople);
+
+  /* 出席統計：依「身分」工作表（姓名 | 身分）分類 */
+  function renderAttendance() {
+    const NONE = '未分類';
+    const rows = new Map();
+    const bump = (r, k) => { if (!rows.has(r)) rows.set(r, { listed: 0, came: 0 }); rows.get(r)[k]++; };
+    st.people.forEach(p => { const r = p.role || NONE; if (!p.walkin) bump(r, 'listed'); if (p.checkedIn) bump(r, 'came'); });
+    const order = ['基督徒', '新朋友', '慕道友'];
+    const keys = [...rows.keys()].sort((a, b) => (a === NONE) - (b === NONE) || ((order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)));
+    const came = st.people.filter(p => p.checkedIn);
+    const xian = came.filter(p => p.role === '基督徒').length;
+    const nonX = came.filter(p => p.role && p.role !== '基督徒').length;
+    const unk = came.filter(p => !p.role);
+    const walk = came.filter(p => p.walkin);
+    const hasRoles = st.people.some(p => p.role);
+    const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+    attBox.replaceChildren(...[
+      el('h2', { text: '📊 出席統計' }),
+      hasRoles ? null : el('div', { class: 'note', text: '還沒有身分資料：在試算表的「身分」工作表 A 欄貼姓名、B 欄貼身分（基督徒／新朋友／慕道友），這裡就會自動分類。' }),
+      el('div', { class: 'stats' },
+        el('div', { class: 'stat' }, el('b', { text: came.length }), el('span', { text: `實到（名單內 ${came.length - walk.length}・臨時 ${walk.length}）` })),
+        el('div', { class: 'stat' }, el('b', { text: xian }), el('span', { text: '基督徒' })),
+        el('div', { class: 'stat' }, el('b', { text: nonX }), el('span', { text: '非基督徒（' + keys.filter(k => k !== '基督徒' && k !== NONE).map(k => `${k} ${rows.get(k).came}`).join('・') + '）' })),
+        el('div', { class: 'stat' }, el('b', { text: unk.length }), el('span', { text: '未分類（臨時加入／不在身分名單）' }))),
+      el('table', {}, el('tr', {}, ['身分', '報名', '實到', '出席率'].map(t => el('th', { text: t }))),
+        keys.map(k => { const r = rows.get(k); return el('tr', {}, el('td', { text: k }), el('td', { text: r.listed }), el('td', {}, el('b', { text: r.came })), el('td', { text: k === NONE ? '—' : pct(r.came, r.listed) })); }),
+        el('tr', {}, el('td', {}, el('b', { text: '合計' })), el('td', { text: st.people.filter(p => !p.walkin).length }), el('td', {}, el('b', { text: came.length })), el('td', { text: pct(came.length - walk.length, st.people.filter(p => !p.walkin).length) }))),
+      el('h2', { text: `🆕 臨時加入／不在身分名單的實到者（${unk.length}）`, style: 'margin-top:18px' }),
+      unk.length ? el('table', {}, el('tr', {}, ['姓名', '報到時間', '說明'].map(t => el('th', { text: t }))),
+        unk.map(p => el('tr', {}, el('td', { text: p.name }), el('td', { text: hhmm(p.time) }), el('td', { text: p.walkin ? '臨時加入（不在原名單）' : '在原名單，但「身分」工作表沒有這個名字' }))))
+        : el('div', { class: 'muted', text: '目前沒有' }),
+      el('div', { class: 'muted', style: 'margin-top:8px;font-size:13px', text: '想讓他們也算進分類：在「身分」工作表加一列「姓名｜身分」，這裡會自動更新。' })].filter(Boolean));
+  }
 
   async function checkInFor(p) {
     const t = prompt(`幫「${p.name}」報到\n請輸入他的感恩的事：`, '');
