@@ -436,24 +436,148 @@ class FX {
   }
 }
 
-/* 簡單音效（抽獎用） */
+/* ====================================================================
+ * 抽獎音樂與音效：全部用 Web Audio 即時合成，不需要任何音樂檔。
+ * 如果在 Code.gs 填了 RAFFLE_MUSIC_URL / CHEER_SOUND_URL，就改用那些 mp3。
+ * ==================================================================== */
 const Sound = (() => {
-  let ctx = null, on = true;
-  const init = () => { try { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) {} };
-  function tone(f, t0, dur, type = 'triangle', vol = .14) {
-    if (!ctx || !on) return;
-    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + t0;
-    o.type = type; o.frequency.value = f;
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + .05);
-  }
+  let ctx = null, master = null, noiseBuf = null, on = true;
+  let musicBus = null, musicTimer = null, nextT = 0, step = 0, startT = 0;
+  const custom = { music: null, cheer: null };
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+
+  function init() {
+    try {
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.ratio.value = 4;
+        master = ctx.createGain(); master.gain.value = .9;
+        master.connect(comp).connect(ctx.destination);
+        noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+    } catch (e) {}
+    return !!ctx;
+  }
+  function setCustom(urls) {
+    const ok = u => typeof u === 'string' && /^https:\/\//.test(u);
+    if (ok(urls.music)) { custom.music = new Audio(urls.music); custom.music.loop = true; custom.music.preload = 'auto'; }
+    if (ok(urls.cheer)) { custom.cheer = new Audio(urls.cheer); custom.cheer.preload = 'auto'; }
+  }
+
+  // ---- 基本音源 ----
+  function tone(f, t, dur, { type = 'triangle', vol = .14, dest = master, attack = .012, glide = 0, cutoff = 0 } = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (glide) o.frequency.exponentialRampToValueAtTime(glide, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    let src = o;
+    if (cutoff) { const f2 = ctx.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = cutoff; o.connect(f2); src = f2; }
+    src.connect(g).connect(dest); o.start(t); o.stop(t + dur + .05);
+  }
+  function noise(t, dur, vol, type, freq, Q = 1, dest = master, attack = .002) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = Q;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    s.connect(f).connect(g).connect(dest); s.start(t, Math.random() * 1.5); s.stop(t + dur + .03);
+  }
+  function kick(t, vol = .55, dest = master) { tone(160, t, .22, { type: 'sine', vol, dest, attack: .003, glide: 38 }); }
+
+  // ---- 抽獎懸疑音樂：低音推進 + 小鼓滾奏，每小節升半音、越來越快 ----
+  function playStep(s, t) {
+    const i = s % 16, bar = Math.floor(s / 16), el = t - startT;
+    const root = 55 * Math.pow(2, Math.min(bar, 12) / 12);           // A1 起，每小節升半音
+    const roll = Math.min(1, .3 + el * .14);                          // 漸強
+    noise(t, .07, .11 * roll, 'bandpass', 1900, .9, musicBus);        // 小鼓滾奏
+    if (i % 2 === 1) noise(t, .04, .045, 'highpass', 7000, 1, musicBus); // 腳踏鈸
+    if (i % 4 === 0) kick(t, .5, musicBus);
+    if (i % 2 === 0) tone(root * (i % 8 === 6 ? 2 : 1), t, .13, { type: 'sawtooth', vol: .16, dest: musicBus, cutoff: 700 + roll * 900 });
+    if (i === 0 || i === 6 || i === 12) [4, 4 * 1.1892, 4 * 1.4983].forEach(m => tone(root * m, t, .16, { type: 'square', vol: .035, dest: musicBus, cutoff: 2400 }));
+    tone(root * 8 * [1, 1.1892, 1.4983, 2][s % 4], t, .09, { type: 'triangle', vol: .045 + roll * .03, dest: musicBus });
+  }
+  function schedule() {
+    while (nextT < ctx.currentTime + .12) {
+      playStep(step, nextT);
+      const bpm = Math.min(210, 138 + (nextT - startT) * 10);
+      nextT += 60 / bpm / 4; step++;
+    }
+  }
+  function startMusic() {
+    if (!on || !init()) return;
+    stopMusic(true);
+    if (custom.music) { try { custom.music.currentTime = 0; custom.music.volume = 1; custom.music.play().catch(() => {}); } catch (e) {} return; }
+    musicBus = ctx.createGain(); musicBus.gain.value = .8; musicBus.connect(master);
+    step = 0; startT = nextT = ctx.currentTime + .05;
+    schedule(); musicTimer = setInterval(schedule, 25);
+  }
+  function stopMusic(now = false) {
+    clearInterval(musicTimer); musicTimer = null;
+    if (custom.music && !custom.music.paused) {
+      const a = custom.music;
+      if (now) a.pause(); else { let v = 1; const f = setInterval(() => { v -= .1; if (v <= 0) { clearInterval(f); a.pause(); } else a.volume = v; }, 30); }
+    }
+    if (musicBus && ctx) {
+      const b = musicBus; musicBus = null;
+      b.gain.setValueAtTime(b.gain.value, ctx.currentTime);
+      b.gain.linearRampToValueAtTime(0, ctx.currentTime + (now ? .03 : .12));
+      setTimeout(() => { try { b.disconnect(); } catch (e) {} }, 400);
+    }
+  }
+
+  // ---- 揭曉：鐘聲 + 拍手 ----
+  function ping(i) {
+    if (!on || !init()) return;
+    const t = ctx.currentTime, f = 523.25 * Math.pow(2, SCALE[i % SCALE.length] / 12);
+    tone(f, t, .5, { vol: .16 }); tone(f * 2, t, .35, { type: 'sine', vol: .06 });
+    noise(t, .05, .12, 'bandpass', 1500, 1.2);
+  }
+
+  // ---- 歡呼：銅管號角 + 群眾歡呼 + 掌聲 + 口哨 ----
+  function brass(f, t, dur, vol = .1) {
+    [-6, 6].forEach(det => {
+      const o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+      fl.type = 'lowpass'; fl.frequency.setValueAtTime(600, t); fl.frequency.linearRampToValueAtTime(3200, t + .06); fl.frequency.linearRampToValueAtTime(1800, t + dur);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .03); g.gain.setValueAtTime(vol, t + dur * .7); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(fl).connect(g).connect(master); o.start(t); o.stop(t + dur + .05);
+    });
+  }
+  function crowd(t, dur, vol) {
+    [[700, .7, 1], [1600, .9, .7], [3000, 1.2, .35]].forEach(([fr, Q, k]) => {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), trem = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.frequency.value = fr; f.Q.value = Q;
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol * k, t + .35); g.gain.setValueAtTime(vol * k, t + dur * .65); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      trem.gain.value = 1; lfo.frequency.value = 3 + Math.random() * 3; lg.gain.value = .35; lfo.connect(lg).connect(trem.gain);
+      s.connect(f).connect(g).connect(trem).connect(master); s.start(t); s.stop(t + dur + .1); lfo.start(t); lfo.stop(t + dur + .1);
+    });
+  }
+  function applause(t, dur, claps, vol) {
+    for (let k = 0; k < claps; k++) {
+      const x = Math.pow(Math.random(), 1.6) * dur;                    // 前面密、後面稀
+      noise(t + x, .03 + Math.random() * .03, vol * (1 - x / dur * .6) * (.5 + Math.random() * .5), 'bandpass', 900 + Math.random() * 1800, 1.4);
+    }
+  }
+  function whistle(t) { tone(1700, t, .28, { type: 'sine', vol: .05, glide: 2600, attack: .05 }); tone(2600, t + .32, .45, { type: 'sine', vol: .05, glide: 1900, attack: .03 }); }
+  function cheer(big = true) {
+    if (!on || !init()) return;
+    if (custom.cheer) { try { custom.cheer.currentTime = 0; custom.cheer.play().catch(() => {}); } catch (e) {} return; }
+    const t = ctx.currentTime + .03;
+    // 號角：登登登—登～
+    [[392, 0, .14], [523.25, .14, .14], [659.25, .28, .14], [783.99, .42, .9]].forEach(([f, d, l]) => brass(f, t + d, l));
+    [523.25, 659.25, 783.99, 1046.5].forEach(f => brass(f, t + .42, 1.1, .06));
+    kick(t + .42, .6); noise(t + .42, 1.4, .09, 'highpass', 5000, .7, master, .005); // 鈸
+    const dur = big ? 5 : 3;
+    crowd(t + .25, dur, big ? .38 : .24);
+    applause(t + .3, dur, big ? 380 : 180, .4);
+    whistle(t + .9); if (big) whistle(t + 1.8);
+  }
+
   return {
-    init,
-    tick() { tone(1400 + Math.random() * 300, 0, .03, 'square', .015); },
-    ping(i) { tone(523.25 * Math.pow(2, SCALE[i % SCALE.length] / 12), 0, .4); },
-    fanfare() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * .11, .45, 'triangle', .16)); tone(1046.5, .46, 1.1, 'sine', .12); tone(783.99, .46, 1.1, 'sine', .08); },
-    toggle() { on = !on; toast(on ? '🔊 音效開' : '🔇 音效關'); }
+    init, setCustom, startMusic, stopMusic, ping, cheer,
+    toggle() { on = !on; if (!on) stopMusic(true); toast(on ? '🔊 音效開' : '🔇 音效關'); }
   };
 })();
 
@@ -473,6 +597,7 @@ const pageUrl = p => URLS.app + (p ? '?page=' + p : '');
 (async function boot() {
   const params = await getParams();
   try { URLS = await call('apiAppUrl'); } catch (e) { console.warn(e); }
+  Sound.setCustom(URLS || {});
   const page = String(params.page || '').toLowerCase();
   if (page === 'screen') viewScreen();
   else if (page === 'admin') viewAdmin();
@@ -812,7 +937,7 @@ function viewScreen() {
   function toggleRaffle(on = !raffleOpen) {
     if (drawing && !on) return;
     raffleOpen = on; raffleRoot.hidden = !on;
-    if (on) { updateRaffleInfo(); Sound.init(); } else { closeList(); runSpot(); }
+    if (on) { updateRaffleInfo(); Sound.init(); } else { Sound.stopMusic(true); closeList(); runSpot(); }
   }
   function eligible() {
     if (!st) return [];
@@ -861,10 +986,8 @@ function viewScreen() {
   }
   function spinNames(getSlots) {
     const names = eligible().map(p => p.name);
-    let k = 0;
     return setInterval(() => {
       for (const s of getSlots()) if (s.spinning) s.nm.textContent = names.length ? pick(names) : '？';
-      if (k++ % 2 === 0) Sound.tick();
     }, 70);
   }
   function reveal(s, w, i) {
@@ -884,19 +1007,19 @@ function viewScreen() {
     if (!left) { toast('這個禮物已經抽完了'); return; }
     const n = Math.min(Math.max(1, parseInt(num.value) || 1), pool.length, left);
     if (n < (parseInt(num.value) || 1)) toast(`只剩 ${n} 個名額，這次抽 ${n} 位`);
-    drawing = true; goBtn.disabled = true; Sound.init();
+    drawing = true; goBtn.disabled = true; Sound.startMusic();
     const slotsR = layoutStage(n);
     const spin = spinNames(() => slotsR);
     let res;
-    try { [res] = await Promise.all([call('apiDraw', giftId, n), wait(1600)]); }
-    catch (e) { clearInterval(spin); drawing = false; goBtn.disabled = false; stage.replaceChildren(el('div', { class: 'r-hint', text: '抽獎失敗：' + errMsg(e) })); return; }
+    try { [res] = await Promise.all([call('apiDraw', giftId, n), wait(2600)]); }
+    catch (e) { clearInterval(spin); Sound.stopMusic(true); drawing = false; goBtn.disabled = false; stage.replaceChildren(el('div', { class: 'r-hint', text: '抽獎失敗：' + errMsg(e) })); return; }
     const ws = res.winners;
     slotsR.slice(ws.length).forEach(s => { s.spinning = false; s.node.remove(); });
     const gapMs = Math.max(140, Math.min(700, 3400 / Math.max(1, ws.length)));
     for (let i = 0; i < ws.length; i++) { await wait(i ? gapMs : 200); reveal(slotsR[i], ws[i], i); }
     clearInterval(spin);
     await wait(250);
-    Sound.fanfare(); fx.burst(innerWidth / 2, innerHeight * .55, 120, 1.3); fx.rain(80);
+    Sound.stopMusic(); Sound.cheer(true); fx.burst(innerWidth / 2, innerHeight * .55, 120, 1.3); fx.rain(80);
     drawing = false; goBtn.disabled = false; goBtn.textContent = '再抽一輪！';
     await refreshNow();
   }
@@ -906,13 +1029,14 @@ function viewScreen() {
     drawing = true;
     const old = s.w; s.w = null; s.spinning = true;
     s.node.classList.remove('won'); s.node.classList.add('spin'); s.gf.textContent = '';
+    Sound.startMusic();
     const spin = spinNames(() => [s]);
     try {
-      const [res] = await Promise.all([call('apiRedraw', old.id), wait(1400)]);
-      clearInterval(spin);
-      if (res.winner) { reveal(s, res.winner, 3); Sound.fanfare(); }
+      const [res] = await Promise.all([call('apiRedraw', old.id), wait(2000)]);
+      clearInterval(spin); Sound.stopMusic();
+      if (res.winner) { reveal(s, res.winner, 3); Sound.cheer(false); }
       else { s.spinning = false; s.nm.textContent = '（沒有人可抽了）'; s.node.classList.remove('spin'); s.node.classList.add('none'); s.gf.textContent = '禮物已退回獎池'; }
-    } catch (e) { clearInterval(spin); s.spinning = false; s.nm.textContent = old.name; s.w = old; s.node.classList.remove('spin'); s.node.classList.add('won'); toast(errMsg(e)); }
+    } catch (e) { clearInterval(spin); Sound.stopMusic(true); s.spinning = false; s.nm.textContent = old.name; s.w = old; s.node.classList.remove('spin'); s.node.classList.add('won'); toast(errMsg(e)); }
     drawing = false;
     await refreshNow();
   }

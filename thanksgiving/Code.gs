@@ -16,6 +16,11 @@
 // 選填：如果你另外做了短網址，填在這裡，QR Code 就會用它。留空則用本程式的網址。
 const CHECKIN_URL = '';
 
+// 選填：自訂抽獎音樂與歡呼音效（必須是 https:// 開頭、可以直接播放的 mp3 網址）。
+// 留空就使用網頁內建的合成音樂（懸疑鼓聲＋號角、歡呼、掌聲），不需要任何檔案。
+const RAFFLE_MUSIC_URL = '';
+const CHEER_SOUND_URL = '';
+
 const SHEET_PEOPLE = '參加者';
 const SHEET_GIFTS = '禮物';
 const SHEET_WINNERS = '中獎紀錄';
@@ -132,7 +137,7 @@ function winnerRow_(w) {
 // ---------------------------------------------------------------- 給網頁呼叫的 API
 function apiAppUrl() {
   const app = ScriptApp.getService().getUrl();
-  return { app: app, checkin: CHECKIN_URL || app, sheet: SpreadsheetApp.getActive().getUrl() };
+  return { app: app, checkin: CHECKIN_URL || app, sheet: SpreadsheetApp.getActive().getUrl(), music: RAFFLE_MUSIC_URL, cheer: CHEER_SOUND_URL };
 }
 
 function apiState() { return readState_(); }
