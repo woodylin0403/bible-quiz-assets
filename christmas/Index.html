@@ -83,8 +83,8 @@ body.v-screen.idle{cursor:none}
   background:radial-gradient(ellipse at 28% 18%,#1f5a40 0%,#0e2e21 50%,#06130d 100%)}
 .scr::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 80% 110%,rgba(214,40,57,.22),transparent 50%),radial-gradient(circle at 10% 100%,rgba(255,214,110,.12),transparent 40%)}
 .scr-top{grid-column:1/3;display:flex;align-items:flex-end;justify-content:space-between;padding:2.4vh 2.4vw 1.2vh;position:relative;z-index:2}
-.scr-title{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,84px);letter-spacing:.1em;line-height:1.1;
-  background:linear-gradient(90deg,#fff3c4,#f2c14e 30%,#fff3c4 60%,#f2c14e);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 8s linear infinite}
+.scr-title{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,84px);letter-spacing:.1em;line-height:1.1}
+.goldtxt{background:linear-gradient(90deg,#fff3c4,#f2c14e 30%,#fff3c4 60%,#f2c14e);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 8s linear infinite}
 @keyframes shine{to{background-position:-200% 0}}
 .scr-title small{display:block;font-size:.3em;letter-spacing:.35em;color:#f3e2b3;-webkit-text-fill-color:#f3e2b3;font-family:var(--serif);margin-top:.5em;opacity:.85}
 .clock{font-family:var(--serif);font-size:clamp(18px,2vw,38px);color:#f3d4ae;opacity:.75;font-variant-numeric:tabular-nums}
@@ -154,37 +154,92 @@ body:not(.idle) .ctrl{opacity:1}
 .ctrl button,.ctrl a{background:rgba(255,240,220,.14);border:1px solid rgba(255,220,170,.3);color:#ffe9c9;padding:8px 14px;border-radius:999px;font-size:14px;text-decoration:none;backdrop-filter:blur(6px)}
 .ctrl button:hover,.ctrl a:hover{background:rgba(255,240,220,.28)}
 
-/* =================================================== 抽獎 */
-.raffle{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;gap:1.6vh;padding:2.4vh 2.4vw;
-  background:radial-gradient(ellipse at 50% 25%,#8e1b22 0%,#4a0b10 55%,#1c0406 100%);animation:fadein .5s}
+/* =================================================== 抽獎（和祝福牆同一個夜空主題） */
+.raffle{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;gap:1.4vh;padding:calc(34px + 1.4vh) 2.4vw 0;overflow:hidden;
+  background:radial-gradient(ellipse at 28% 18%,#1f5a40 0%,#0e2e21 50%,#06130d 100%);animation:fadein .5s}
+.raffle::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:radial-gradient(circle at 80% 110%,rgba(214,40,57,.24),transparent 50%),radial-gradient(circle at 10% 100%,rgba(255,214,110,.14),transparent 40%),radial-gradient(ellipse 60% 45% at 50% 58%,rgba(255,214,110,.12),transparent 70%)}
 @keyframes fadein{from{opacity:0}}
+.raffle>.fx-layer{z-index:0}
+.r-bar,.r-info{position:relative;z-index:2}
 .r-bar{display:flex;align-items:center;gap:1vw;flex-wrap:wrap}
-.r-title{font-family:var(--serif);font-weight:900;font-size:clamp(26px,3.2vw,60px);letter-spacing:.1em;color:var(--gold);margin-right:auto;text-shadow:0 0 30px rgba(255,180,80,.4)}
-.r-bar label{display:flex;align-items:center;gap:.4em;color:#f3d4ae;font-size:clamp(14px,1.2vw,22px)}
-.r-sel,.r-num{background:#fff6e8;color:var(--ink);border:0;border-radius:12px;padding:.45em .6em;font-size:clamp(15px,1.3vw,24px);font-weight:700}
+.r-title{font-family:var(--serif);font-weight:900;font-size:clamp(26px,3.3vw,62px);letter-spacing:.1em;line-height:1.1;margin-right:auto}
+.r-title small{display:block;font-size:.3em;letter-spacing:.35em;color:#f3e2b3;-webkit-text-fill-color:#f3e2b3;margin-top:.45em;opacity:.85}
+.r-bar label{display:flex;align-items:center;gap:.4em;color:#f3e2b3;font-size:clamp(14px,1.2vw,22px)}
+.r-sel,.r-num{background:#fff8ec;color:var(--ink);border:0;border-radius:12px;padding:.45em .6em;font-size:clamp(15px,1.3vw,24px);font-weight:700}
 .r-sel{max-width:26vw}
 .r-num{width:3.4em;text-align:center}
-.r-step{background:rgba(255,240,220,.15);border:1px solid rgba(255,220,170,.35);color:#ffe9c9;border-radius:10px;width:1.9em;height:1.9em;font-size:clamp(15px,1.3vw,24px);font-weight:900}
-.r-go{background:linear-gradient(#ffd668,#f0962e);color:#3b1405;font-weight:900;font-size:clamp(18px,1.6vw,30px);padding:.45em 1.4em;border-radius:999px;border:0;box-shadow:0 6px 0 #a3530f,0 10px 30px rgba(255,160,60,.4);letter-spacing:.08em;transition:transform .1s}
-.r-go:active{transform:translateY(4px);box-shadow:0 2px 0 #a3530f}
+.r-step{background:rgba(255,240,220,.14);border:1px solid rgba(255,220,170,.35);color:#ffe9c9;border-radius:10px;width:1.9em;height:1.9em;font-size:clamp(15px,1.3vw,24px);font-weight:900}
+.r-go{background:linear-gradient(#e8414f,#b8232f);color:#fff6e0;font-weight:900;font-size:clamp(18px,1.6vw,30px);padding:.45em 1.4em;border-radius:999px;border:2px solid #ffd66e;box-shadow:0 6px 0 #7a1219,0 10px 30px rgba(214,40,57,.45);letter-spacing:.08em;transition:transform .1s}
+.r-go:active{transform:translateY(4px);box-shadow:0 2px 0 #7a1219}
 .r-go:disabled{filter:grayscale(.6);opacity:.6}
 .r-btn{background:rgba(255,240,220,.12);border:1px solid rgba(255,220,170,.35);color:#ffe9c9;padding:.5em 1em;border-radius:999px;font-size:clamp(13px,1.05vw,20px)}
-.r-info{color:#e8bf91;font-size:clamp(13px,1.1vw,21px)}
-.r-stage{flex:1;min-height:0;display:grid;gap:1.4vmin;justify-content:center;align-content:center;position:relative}
-.r-hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--serif);font-size:clamp(24px,3vw,56px);color:#f3d4ae;line-height:1.6}
-.r-hint big{display:block;font-size:2.4em;animation:sway 2s ease-in-out infinite alternate}
-.r-slot{position:relative;border-radius:1.6vmin;background:rgba(255,255,255,.07);border:2px solid rgba(255,214,140,.28);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;color:#fff2dc;padding:0 .4em;animation:fadein .3s both}
-.r-slot .nm{font-family:var(--serif);font-weight:900;font-size:var(--fs);line-height:1.15;white-space:nowrap}
-.r-slot .gf{font-size:calc(var(--fs) * .4);font-weight:800;margin-top:.35em;opacity:0;transform:translateY(10px);transition:.4s .15s;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.r-slot.spin .nm{opacity:.55;filter:blur(1.5px)}
-.r-slot.won{background:linear-gradient(155deg,#fff1bf,#f7bd52 70%,#ee9a35);color:#3b1405;border-color:#fff6d0;animation:pop .65s cubic-bezier(.2,.9,.25,1.5);box-shadow:0 0 40px rgba(255,200,90,.55)}
-.r-slot.won .gf{opacity:1;transform:none;color:#7a2a0c}
-.r-slot.won::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);transform:translateX(-120%);animation:sheen 1.2s .1s ease-out}
+.r-info{color:#d9c38f;font-size:clamp(13px,1.1vw,21px)}
+.r-stage{flex:1;min-height:0;display:grid;gap:2.2vmin;justify-content:center;align-content:center;position:relative;z-index:2;margin-bottom:7vh}
+.r-hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--serif);font-size:clamp(24px,3vw,56px);color:#f3e2b3;line-height:1.6}
+.r-hint big{display:block;font-size:2.2em;letter-spacing:.2em;animation:sway 2s ease-in-out infinite alternate}
+
+/* 雪地、聖誕樹、雪橇 */
+.r-ground{position:absolute;left:-6%;right:-6%;bottom:-4vh;height:13vh;z-index:1;pointer-events:none;border-radius:50% 50% 0 0/100% 100% 0 0;
+  background:linear-gradient(#f6f9fc,#d3dfe9);box-shadow:0 -1vh 4vh rgba(255,255,255,.18)}
+.r-trees{position:absolute;bottom:4vh;height:30vh;z-index:1;pointer-events:none}
+.r-trees.l{left:-1vw}.r-trees.r{right:-1vw;transform:scaleX(-1)}
+.r-trees svg{height:100%;width:auto;display:block;overflow:visible}
+.r-trees .orn{animation:twinkle var(--d,1.6s) ease-in-out infinite alternate}
+.sleigh{position:absolute;top:15vh;left:0;z-index:6;pointer-events:none;white-space:nowrap;font-size:clamp(34px,4.6vw,86px);opacity:0;filter:drop-shadow(0 0 14px rgba(255,214,110,.75))}
+.sleigh i{font-style:normal;font-size:.5em;letter-spacing:.1em;opacity:.9}
+.sleigh.go{animation:fly 3.4s cubic-bezier(.3,.05,.65,.95) forwards}
+@keyframes fly{0%{opacity:1;transform:translate(105vw,5vh) rotate(-5deg)}50%{transform:translate(38vw,-3vh) rotate(4deg)}100%{opacity:1;transform:translate(-70vw,6vh) rotate(-4deg)}}
+
+/* 禮物盒 */
+.r-slot{position:relative;animation:dropin .6s cubic-bezier(.2,.9,.3,1.25) both}
+@keyframes dropin{from{opacity:0;transform:translateY(-50vh) rotate(-10deg)}}
+.gbox{position:absolute;left:7%;right:7%;top:22%;bottom:2%;transform-origin:50% 100%}
+.g-body{position:absolute;left:0;right:0;top:16%;bottom:0;border-radius:.9vmin;
+  background:linear-gradient(to bottom,transparent 43%,var(--rib) 43% 57%,transparent 57%),var(--wrap);
+  box-shadow:inset 0 -1.1vmin 0 rgba(0,0,0,.2),inset 0 .5vmin 0 rgba(255,255,255,.18),0 1.6vmin 2.6vmin rgba(0,0,0,.5)}
+.g-body::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:12%;transform:translateX(-50%);background:var(--rib);box-shadow:inset 0 0 0 .25vmin rgba(255,255,255,.25)}
+.g-lid{position:absolute;left:-3.5%;right:-3.5%;top:0;height:24%;border-radius:.9vmin;transform-origin:15% 100%;z-index:1;
+  background:linear-gradient(to right,transparent 44.4%,var(--rib) 44.4% 55.6%,transparent 55.6%),var(--wrap);
+  box-shadow:inset 0 -.6vmin 0 rgba(0,0,0,.25),inset 0 .4vmin 0 rgba(255,255,255,.2),0 .6vmin 1.2vmin rgba(0,0,0,.35)}
+.g-lid::before,.g-lid::after{content:"";position:absolute;bottom:62%;width:calc(var(--bh) * .26);height:calc(var(--bh) * .19);border:calc(var(--bh) * .05) solid var(--rib);border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.g-lid::before{right:50%;transform:rotate(-24deg);transform-origin:100% 100%}
+.g-lid::after{left:50%;transform:rotate(24deg);transform-origin:0 100%}
+.g-knot{position:absolute;left:50%;bottom:62%;width:calc(var(--bh) * .1);height:calc(var(--bh) * .1);transform:translate(-50%,40%);border-radius:50%;background:var(--rib);box-shadow:inset 0 -2px 0 rgba(0,0,0,.2);z-index:2}
+.g-tag{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%) rotate(-3deg);max-width:86%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:#fffaf0;color:#3b1405;border-radius:.35em;padding:.12em .6em;font-family:var(--serif);font-weight:900;font-size:calc(var(--fs) * .5);box-shadow:0 .3vmin .9vmin rgba(0,0,0,.35);transition:opacity .2s}
+.r-slot.spin .gbox{animation:jiggle var(--jd,.6s) ease-in-out infinite}
+.r-slot.spin .g-tag{filter:blur(.6px)}
+@keyframes jiggle{0%,100%{transform:none}25%{transform:rotate(-2.2deg) translateY(-2%)}75%{transform:rotate(2.2deg) translateY(-1%)}}
+.r-slot.hot .gbox{animation:jiggle .13s linear infinite;filter:drop-shadow(0 0 2.2vmin rgba(255,214,110,.95))}
+.r-slot.hot .g-lid{transform:translateY(-12%)}
+.g-rays{position:absolute;left:50%;top:58%;width:170%;aspect-ratio:1;translate:-50% -50%;pointer-events:none;opacity:0;z-index:-1;
+  background:repeating-conic-gradient(rgba(255,226,140,.55) 0 7deg,transparent 7deg 20deg);
+  -webkit-mask:radial-gradient(circle,#000 0 12%,transparent 64%);mask:radial-gradient(circle,#000 0 12%,transparent 64%)}
+.g-card{position:absolute;inset:8% 3% 4%;border-radius:1.6vmin;background:linear-gradient(155deg,#fff6d6,#f7c75c 65%,#ee9a35);border:2px solid #fff6d0;color:#3b1405;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 .4em;overflow:hidden;opacity:0;transform:scale(.2) translateY(45%);
+  box-shadow:0 0 0 .5vmin rgba(184,35,47,.85),0 0 45px rgba(255,200,90,.6)}
+.g-card::before{content:"🎄";position:absolute;top:.25em;left:.4em;font-size:calc(var(--fs) * .32)}
+.g-card::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);transform:translateX(-120%)}
+.g-card .nm{font-family:var(--serif);font-weight:900;font-size:var(--fs);line-height:1.15;white-space:nowrap}
+.g-card .gf{font-size:calc(var(--fs) * .4);font-weight:800;margin-top:.3em;color:#8e1b22;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r-slot.won .gbox{animation:none;filter:none}
+.r-slot.won .g-lid{animation:lidoff .85s cubic-bezier(.3,.6,.4,1) forwards}
+@keyframes lidoff{to{transform:translate(-25%,-230%) rotate(-38deg);opacity:0}}
+.r-slot.won .g-body{animation:bodyout .5s .22s ease-in forwards}
+@keyframes bodyout{to{transform:translateY(22%) scale(.86);opacity:0}}
+.r-slot.won .g-tag{opacity:0}
+.r-slot.won .g-rays{animation:rays 1.6s ease-out forwards,spinr 16s linear infinite}
+@keyframes rays{0%{opacity:0;scale:.2}30%{opacity:1;scale:1.08}100%{opacity:.5;scale:1}}
+@keyframes spinr{to{rotate:360deg}}
+.r-slot.won .g-card{animation:cardup .75s .18s cubic-bezier(.2,.9,.25,1.4) forwards}
+.r-slot.won .g-card::after{animation:sheen 1.2s 1s ease-out}
+@keyframes cardup{to{opacity:1;transform:none}}
 @keyframes sheen{to{transform:translateX(120%)}}
-@keyframes pop{0%{transform:scale(.5)}60%{transform:scale(1.1)}100%{transform:scale(1)}}
-.r-slot .redo{position:absolute;top:.35em;right:.4em;font-size:max(12px,calc(var(--fs) * .22));background:rgba(59,20,5,.12);border:0;border-radius:999px;padding:.2em .6em;color:#5a2008;opacity:0;transition:opacity .2s}
+.r-slot .redo{position:absolute;top:10%;right:4%;z-index:3;font-size:max(12px,calc(var(--fs) * .22));background:rgba(59,20,5,.14);border:0;border-radius:999px;padding:.2em .6em;color:#5a2008;opacity:0;transition:opacity .2s}
 .r-slot.won:hover .redo{opacity:.9}
-.r-slot.none{opacity:.5}
+.r-slot.none .gbox{display:none}
+.r-slot.none .g-card{opacity:.6;transform:none;filter:grayscale(.6)}
 .r-list{position:fixed;inset:4vh 6vw;z-index:35;background:#fff8ec;color:var(--ink);border-radius:24px;padding:3vh 3vw;overflow:auto;box-shadow:0 30px 100px rgba(0,0,0,.6);animation:rise .4s}
 .r-list h2{font-family:var(--serif);font-size:clamp(24px,2.6vw,46px);margin:0 0 2vh}
 .r-list h3{font-size:clamp(16px,1.5vw,28px);margin:2.2vh 0 1vh;color:var(--accent)}
@@ -224,7 +279,7 @@ body.v-qr{background:#fffaf2}
 .poster .url{font-size:12px;color:var(--muted);word-break:break-all;max-width:80vw}
 .poster .verse2{font-family:var(--serif);color:var(--muted);font-size:clamp(14px,2vmin,20px)}
 @media print{.noprint,.demo-bar{display:none!important}}
-@media (prefers-reduced-motion:reduce){.tcard,.ci-leaf,.scr-title,.bulb{animation:none}}
+@media (prefers-reduced-motion:reduce){.tcard,.ci-leaf,.goldtxt,.bulb{animation:none}}
 </style>
 </head>
 <body>
@@ -780,18 +835,19 @@ function viewScreen() {
   const verse = el('div', { class: 'verse' });
   const spot = el('div', { class: 'spot' });
   const raffleRoot = el('div', { class: 'raffle', hidden: true });
+  const makeLights = () => el('div', { class: 'lights' }, Array.from({ length: 26 }, (_, i) => el('i', { class: 'bulb', style: `--c:${BULBS[i % BULBS.length]};--d:${rand(.9, 2.2).toFixed(2)}s;animation-delay:-${rand(0, 2).toFixed(2)}s` })));
 
   $('#app').replaceChildren(
     el('div', { class: 'scr' },
       el('header', { class: 'scr-top' },
-        el('div', { class: 'scr-title' }, '🎄 聖誕祝福牆', el('small', { text: 'MERRY CHRISTMAS · 以馬內利' })), clock),
+        el('div', { class: 'scr-title' }, '🎄 ', el('span', { class: 'goldtxt', text: '聖誕祝福牆' }), el('small', { text: 'MERRY CHRISTMAS · 以馬內利' })), clock),
       wall,
       el('aside', { class: 'side' },
         el('div', { class: 'qr-card' }, qrSvg(URLS.checkin || location.href), el('p', {}, '📱 掃我報到', el('span', { text: '寫一句聖誕祝福' }))),
         el('div', { class: 'count-card' }, cnt, el('div', { class: 'count-label', text: '人已報到' }), cntSub),
         el('div', { class: 'recent-h', text: '最新報到' }), recent),
       verse),
-    el('div', { class: 'lights' }, Array.from({ length: 26 }, (_, i) => el('i', { class: 'bulb', style: `--c:${BULBS[i % BULBS.length]};--d:${rand(.9, 2.2).toFixed(2)}s;animation-delay:-${rand(0, 2).toFixed(2)}s` }))),
+    makeLights(),
     spot, raffleRoot,
     el('div', { class: 'ctrl' },
       el('button', { onclick: () => toggleRaffle() }, '🎁 抽獎 (R)'),
@@ -959,12 +1015,15 @@ function viewScreen() {
   const goBtn = el('button', { class: 'r-go', onclick: doDraw }, '開始抽獎！');
   const info = el('div', { class: 'r-info' });
   const stage = el('div', { class: 'r-stage' });
-  const hint = () => el('div', { class: 'r-hint' }, el('div', {}, el('big', { text: '🎁' }), '選好禮物和人數', el('br'), '按「開始抽獎」或空白鍵'));
+  const hint = () => el('div', { class: 'r-hint' }, el('div', {}, el('big', { text: '🎄🎁🎄' }), '聖誕禮物準備好了！', el('br'), '選好禮物和人數，按「開始抽獎」或空白鍵'));
   stage.append(hint());
   const step = d => { num.value = Math.max(1, (parseInt(num.value) || 1) + d); };
-  raffleRoot.append(
+  const raffleSnow = el('canvas', { class: 'fx-layer' });
+  const sleigh = el('div', { class: 'sleigh' }, '🦌🦌🎅', el('i', { text: '✨✨✨' }));
+  const trees = cls => { const d = el('div', { class: 'r-trees ' + cls }); d.innerHTML = treesSvg(); return d; };
+  raffleRoot.append(raffleSnow, makeLights(), el('div', { class: 'r-ground' }), trees('l'), trees('r'), sleigh,
     el('div', { class: 'r-bar' },
-      el('div', { class: 'r-title', text: '🎁 聖誕抽獎' }),
+      el('div', { class: 'r-title' }, '🎁 ', el('span', { class: 'goldtxt', text: '聖誕抽獎' }), el('small', { text: 'MERRY CHRISTMAS · 以馬內利' })),
       el('label', {}, '禮物', sel),
       el('label', {}, '一次抽', el('button', { class: 'r-step', onclick: () => step(-1) }, '−'), num, el('button', { class: 'r-step', onclick: () => step(1) }, '+'), '人'),
       goBtn,
@@ -972,6 +1031,32 @@ function viewScreen() {
       el('button', { class: 'r-btn', onclick: () => toggleRaffle(false) }, '🎄 回祝福牆')),
     info, stage);
 
+  new FX(raffleSnow, 70, .8);
+  function treesSvg() {
+    const tree = (cx, H, star) => {
+      const t0 = 260 - H, tiers = [[t0, t0 + H * .38, H * .2], [t0 + H * .22, t0 + H * .6, H * .28], [t0 + H * .44, t0 + H * .86, H * .36]];
+      let g = `<rect x="${cx - H * .045}" y="${t0 + H * .84}" width="${H * .09}" height="${H * .17}" fill="#4a2a17"/>`;
+      tiers.forEach(([top, base, w]) => {
+        g += `<path d="M${cx} ${top} L${cx + w} ${base} Q${cx} ${base + H * .05} ${cx - w} ${base} Z" fill="url(#tg)"/>`;
+        g += `<path d="M${cx - w} ${base} Q${cx} ${base + H * .05} ${cx + w} ${base} Q${cx + w * .5} ${base - H * .02} ${cx} ${base - H * .01} Q${cx - w * .5} ${base - H * .02} ${cx - w} ${base} Z" fill="#eef4f8" opacity=".9"/>`;
+        for (let k = 0; k < 3; k++) {
+          const yy = top + (base - top) * rand(.45, .9), half = w * (yy - top) / (base - top) * .8, xx = cx + rand(-half, half);
+          g += `<circle class="orn" cx="${xx.toFixed(1)}" cy="${yy.toFixed(1)}" r="${(H * .028).toFixed(1)}" fill="${pick(BULBS)}" style="--d:${rand(.8, 2).toFixed(2)}s;animation-delay:-${rand(0, 2).toFixed(2)}s"/>`;
+        }
+      });
+      if (star) { const r = H * .07, pts = []; for (let k = 0; k < 10; k++) { const rr = k % 2 ? r * .45 : r, a = k * Math.PI / 5 - Math.PI / 2; pts.push(`${(cx + Math.cos(a) * rr).toFixed(1)},${(t0 + Math.sin(a) * rr).toFixed(1)}`); }
+        g += `<polygon points="${pts.join(' ')}" fill="#ffd66e" filter="url(#tglow)"/>`; }
+      return g;
+    };
+    return `<svg viewBox="0 0 300 262" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c8a57"/><stop offset="1" stop-color="#0b3a24"/></linearGradient><filter id="tglow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${tree(40, 140)}${tree(205, 175)}${tree(115, 245, true)}</svg>`;
+  }
+  const WRAPS = [
+    ['repeating-linear-gradient(45deg,#d22f3c 0 14px,#b4222d 14px 28px)', '#f4cd6a'],
+    ['radial-gradient(circle,rgba(255,255,255,.5) 0 3px,transparent 4px) 0 0/22px 22px,#1f7a45', '#e23a48'],
+    ['repeating-linear-gradient(-45deg,#ecbd4d 0 12px,#d8a63a 12px 24px)', '#b8232f'],
+    ['repeating-linear-gradient(45deg,#fff8ee 0 14px,#e63946 14px 22px)', '#1f7a45'],
+    ['radial-gradient(circle,rgba(255,255,255,.75) 0 2.5px,transparent 3.5px) 0 0/20px 20px,#2c4a8f', '#f4cd6a'],
+    ['radial-gradient(circle,rgba(255,214,110,.7) 0 3px,transparent 4px) 0 0/24px 24px,#8e1b22', '#2f9e57']];
   function toggleRaffle(on = !raffleOpen) {
     if (drawing && !on) return;
     raffleOpen = on; raffleRoot.hidden = !on;
@@ -999,7 +1084,7 @@ function viewScreen() {
 
   function layoutStage(n) {
     stage.replaceChildren();
-    const W = stage.clientWidth, H = stage.clientHeight, gap = Math.min(W, H) * .014, AR = 2.3;
+    const W = stage.clientWidth, H = stage.clientHeight, gap = Math.min(W, H) * .022, AR = 1.9;
     let best = { cols: 1, w: 0 };
     for (let cols = 1; cols <= n; cols++) {
       const rows = Math.ceil(n / cols), cw = (W - gap * (cols - 1)) / cols, ch = (H - gap * (rows - 1)) / rows;
@@ -1013,10 +1098,14 @@ function viewScreen() {
     stage.style.gridAutoRows = `${h | 0}px`;
     const out = [];
     for (let i = 0; i < n; i++) {
-      const nm = el('div', { class: 'nm', text: '？' }), gf = el('div', { class: 'gf' });
+      const nm = el('div', { class: 'nm' }), gf = el('div', { class: 'gf' }), tag = el('div', { class: 'g-tag', text: '？' });
       const redo = el('button', { class: 'redo', title: '不在場，重抽一位' }, '↻ 不在場・重抽');
-      const node = el('div', { class: 'r-slot spin', style: `--fs:${fs | 0}px;animation-delay:${i * 25}ms` }, nm, gf, redo);
-      const s = { node, nm, gf, spinning: true, w: null };
+      const [wrap, rib] = WRAPS[i % WRAPS.length];
+      const node = el('div', { class: 'r-slot spin', style: `--fs:${fs | 0}px;--bh:${h | 0}px;--wrap:${wrap};--rib:${rib};--jd:${rand(.45, .8).toFixed(2)}s;animation-delay:${Math.min(i * 60, 900)}ms` },
+        el('div', { class: 'g-rays' }),
+        el('div', { class: 'gbox' }, el('div', { class: 'g-body' }), el('div', { class: 'g-lid' }, el('i', { class: 'g-knot' })), tag),
+        el('div', { class: 'g-card' }, nm, gf), redo);
+      const s = { node, nm, gf, tag, spinning: true, w: null };
       redo.onclick = () => redraw(s);
       stage.append(node); out.push(s);
     }
@@ -1025,15 +1114,15 @@ function viewScreen() {
   function spinNames(getSlots) {
     const names = eligible().map(p => p.name);
     return setInterval(() => {
-      for (const s of getSlots()) if (s.spinning) s.nm.textContent = names.length ? pick(names) : '？';
-    }, 70);
+      for (const s of getSlots()) if (s.spinning) s.tag.textContent = names.length ? pick(names) : '？';
+    }, 90);
   }
   function reveal(s, w, i) {
     s.spinning = false; s.w = w;
     s.nm.textContent = w.name; s.gf.textContent = '🎁 ' + w.gift;
-    s.node.classList.remove('spin', 'won'); void s.node.offsetWidth; s.node.classList.add('won');
+    s.node.classList.remove('spin', 'hot', 'won', 'none'); void s.node.offsetWidth; s.node.classList.add('won');
     const r = s.node.getBoundingClientRect();
-    fx.burst(r.left + r.width / 2, r.top + r.height / 2, 22, .8);
+    setTimeout(() => fx.burst(r.left + r.width / 2, r.top + r.height * .45, 26, .85), 180);
     Sound.ping(i);
   }
 
@@ -1046,6 +1135,7 @@ function viewScreen() {
     const n = Math.min(Math.max(1, parseInt(num.value) || 1), pool.length, left);
     if (n < (parseInt(num.value) || 1)) toast(`只剩 ${n} 個名額，這次抽 ${n} 位`);
     drawing = true; goBtn.disabled = true; Sound.startMusic();
+    sleigh.classList.remove('go'); void sleigh.offsetWidth; sleigh.classList.add('go');
     const slotsR = layoutStage(n);
     const spin = spinNames(() => slotsR);
     let res;
@@ -1053,8 +1143,12 @@ function viewScreen() {
     catch (e) { clearInterval(spin); Sound.stopMusic(true); drawing = false; goBtn.disabled = false; stage.replaceChildren(el('div', { class: 'r-hint', text: '抽獎失敗：' + errMsg(e) })); return; }
     const ws = res.winners;
     slotsR.slice(ws.length).forEach(s => { s.spinning = false; s.node.remove(); });
-    const gapMs = Math.max(140, Math.min(700, 3400 / Math.max(1, ws.length)));
-    for (let i = 0; i < ws.length; i++) { await wait(i ? gapMs : 200); reveal(slotsR[i], ws[i], i); }
+    const gapMs = Math.max(160, Math.min(750, 3600 / Math.max(1, ws.length)));
+    if (slotsR[0]) { slotsR[0].node.classList.add('hot'); await wait(700); }
+    for (let i = 0; i < ws.length; i++) {
+      reveal(slotsR[i], ws[i], i);
+      if (slotsR[i + 1]) { slotsR[i + 1].node.classList.add('hot'); await wait(gapMs); }
+    }
     clearInterval(spin);
     await wait(250);
     Sound.stopMusic(); Sound.cheer(true); fx.burst(innerWidth / 2, innerHeight * .55, 120, 1.3); fx.rain(80);
@@ -1066,15 +1160,16 @@ function viewScreen() {
     if (drawing || !s.w) return;
     drawing = true;
     const old = s.w; s.w = null; s.spinning = true;
-    s.node.classList.remove('won'); s.node.classList.add('spin'); s.gf.textContent = '';
+    s.node.classList.remove('won', 'none'); s.node.classList.add('spin'); s.tag.textContent = '？';
     Sound.startMusic();
     const spin = spinNames(() => [s]);
     try {
-      const [res] = await Promise.all([call('apiRedraw', old.id), wait(2000)]);
+      const [res] = await Promise.all([call('apiRedraw', old.id), wait(1500)]);
+      s.node.classList.add('hot'); await wait(600);
       clearInterval(spin); Sound.stopMusic();
       if (res.winner) { reveal(s, res.winner, 3); Sound.cheer(false); }
-      else { s.spinning = false; s.nm.textContent = '（沒有人可抽了）'; s.node.classList.remove('spin'); s.node.classList.add('none'); s.gf.textContent = '禮物已退回獎池'; }
-    } catch (e) { clearInterval(spin); Sound.stopMusic(true); s.spinning = false; s.nm.textContent = old.name; s.w = old; s.node.classList.remove('spin'); s.node.classList.add('won'); toast(errMsg(e)); }
+      else { s.spinning = false; s.nm.textContent = '（沒有人可抽了）'; s.node.classList.remove('spin', 'hot'); s.node.classList.add('none'); s.gf.textContent = '禮物已退回獎池'; }
+    } catch (e) { clearInterval(spin); Sound.stopMusic(true); s.spinning = false; s.nm.textContent = old.name; s.w = old; s.node.classList.remove('spin', 'hot'); s.node.classList.add('won'); toast(errMsg(e)); }
     drawing = false;
     await refreshNow();
   }
