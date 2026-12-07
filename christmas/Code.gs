@@ -2,7 +2,7 @@
  * 聖誕節 報到・祝福牆・抽獎 —— Google Apps Script 後端
  *
  * 資料都存在這份 Google 試算表的三個工作表：
- *   參加者   ：姓名 | 報到時間 | 聖誕祝福 | 臨時加入 | 祝福對象
+ *   參加者   ：姓名 | 報到時間 | 聖誕祝福 | 臨時加入 | 祝福對象 | 不抽獎（同工打 v，不會被抽到）
  *   禮物     ：禮物 | 數量 | 提供者 | 現場新增
  *   中獎紀錄 ：時間 | 姓名 | 禮物 | 批次 | 參加者列 | 禮物列 | ID
  *
@@ -27,7 +27,7 @@ const SHEET_WINNERS = '中獎紀錄';
 const SHEET_ROLES = '身分';   // 選填：姓名 | 身分（基督徒／新朋友／慕道友…），用來做出席統計
 
 const HEADERS = {};
-HEADERS[SHEET_PEOPLE] = ['姓名', '報到時間', '聖誕祝福', '臨時加入', '祝福對象'];
+HEADERS[SHEET_PEOPLE] = ['姓名', '報到時間', '聖誕祝福', '臨時加入', '祝福對象', '不抽獎'];
 HEADERS[SHEET_GIFTS] = ['禮物', '數量', '提供者', '現場新增'];
 HEADERS[SHEET_WINNERS] = ['時間', '姓名', '禮物', '批次', '參加者列', '禮物列', 'ID'];
 HEADERS[SHEET_ROLES] = ['姓名', '身分'];
@@ -52,6 +52,11 @@ function setup() {
       sh.setFrozenRows(1);
       if (name === SHEET_PEOPLE) { sh.getRange('A:A').setNumberFormat('@'); sh.getRange('C:C').setNumberFormat('@'); sh.getRange('E:E').setNumberFormat('@'); sh.setColumnWidth(3, 420); }
       if (name === SHEET_GIFTS) { sh.getRange('A:A').setNumberFormat('@'); sh.getRange('C:C').setNumberFormat('@'); sh.setColumnWidth(1, 220); }
+    } else {
+      // 舊的工作表：補上新增的欄位標題（例如「不抽獎」），不動到資料
+      const h = HEADERS[name];
+      const cur = sh.getRange(1, 1, 1, h.length).getValues()[0];
+      h.forEach(function (t, i) { if (!str_(cur[i])) sh.getRange(1, i + 1).setValue(t).setFontWeight('bold').setBackground('#f6e3c8'); });
     }
   });
   if (!PropertiesService.getScriptProperties().getProperty('v')) bump_();
@@ -94,6 +99,24 @@ function withLock_(fn) {
   }
 }
 
+// ---------------------------------------------------------------- 大獎（紅包）設定
+// mode: 'tease' = 只在螢幕顯示抽中機率，實際上不在獎池（第 1、2 次）
+//       'pool'  = 放進一般獎池，可以被抽到（第 3 次）
+//       'off'   = 不顯示
+const JACKPOT_GIFT_ID = 1;   // 試算表第 1 列是標題，不會和真的禮物撞號
+const JACKPOT_DEFAULT = { mode: 'tease', name: '🧧 $500 大紅包', base: 10, step: 1 };
+function jackpot_() {
+  let c = {};
+  try { c = JSON.parse(PropertiesService.getScriptProperties().getProperty('jackpot') || '{}') || {}; } catch (e) { c = {}; }
+  const o = {};
+  Object.keys(JACKPOT_DEFAULT).forEach(function (k) { o[k] = c[k] === undefined || c[k] === '' ? JACKPOT_DEFAULT[k] : c[k]; });
+  if (['tease', 'pool', 'off'].indexOf(o.mode) < 0) o.mode = 'tease';
+  o.name = clean_(o.name, 40) || JACKPOT_DEFAULT.name;
+  o.base = Math.max(0, Math.min(99, Number(o.base) || 0));
+  o.step = Math.max(0, Math.min(20, Number(o.step) || 0));
+  return o;
+}
+
 function readState_() {
   const roles = {};
   if (sheet_(SHEET_ROLES)) rows_(SHEET_ROLES).forEach(function (r) { const n = str_(r[0]); if (n && str_(r[1])) roles[n] = str_(r[1]); });
@@ -102,7 +125,7 @@ function readState_() {
     const name = str_(r[0]);
     if (!name) return;
     const t = ms_(r[1]);
-    people.push({ id: i + 2, name: name, checkedIn: t > 0, time: t, thanks: str_(r[2]), walkin: yes_(r[3]), to: str_(r[4]), role: roles[name] || '' });
+    people.push({ id: i + 2, name: name, checkedIn: t > 0, time: t, thanks: str_(r[2]), walkin: yes_(r[3]), to: str_(r[4]), noDraw: yes_(r[5]), role: roles[name] || '' });
   });
 
   const winners = [];
@@ -114,24 +137,27 @@ function readState_() {
 
   const used = {};
   winners.forEach(function (w) { used[w.giftId] = (used[w.giftId] || 0) + 1; });
+  const jp = jackpot_();
   const gifts = [];
   rows_(SHEET_GIFTS).forEach(function (r, i) {
     const name = str_(r[0]);
-    if (!name) return;
+    if (!name || name === jp.name) return;   // 大獎只由「大獎設定」控制，試算表裡同名的列一律忽略
     const id = i + 2;
     let qty = parseInt(r[1], 10);
     if (!(qty >= 1)) qty = 1;
     gifts.push({ id: id, name: name, qty: qty, giver: str_(r[2]), onsite: yes_(r[3]), remaining: Math.max(0, qty - (used[id] || 0)) });
   });
 
-  return { version: getVersion_(), people: people, gifts: gifts, winners: winners };
+  if (jp.mode === 'pool') gifts.push({ id: JACKPOT_GIFT_ID, name: jp.name, qty: 1, giver: '', onsite: false, jackpot: true, remaining: Math.max(0, 1 - (used[JACKPOT_GIFT_ID] || 0)) });
+
+  return { version: getVersion_(), people: people, gifts: gifts, winners: winners, jackpot: jp };
 }
 
 function eligible_(st, excludeIds) {
   const won = {};
   st.winners.forEach(function (w) { if (w.personId) won['#' + w.personId] = 1; else won['n' + w.name] = 1; });
   (excludeIds || []).forEach(function (id) { won['#' + id] = 1; });
-  return st.people.filter(function (p) { return p.checkedIn && !won['#' + p.id] && !won['n' + p.name]; });
+  return st.people.filter(function (p) { return p.checkedIn && !p.noDraw && !won['#' + p.id] && !won['n' + p.name]; });
 }
 
 function winnerRow_(w) {
@@ -249,6 +275,27 @@ function apiRedraw(winnerId) {
 /** 取消一筆中獎（禮物回到獎池）。 */
 function apiUndoWinner(winnerId) {
   return withLock_(function () { return deleteWinner_(str_(winnerId)); });
+}
+
+/** 後台切換某人「不抽獎」（同工）。 */
+function apiSetNoDraw(personId, name, flag) {
+  return withLock_(function () {
+    const sh = sheet_(SHEET_PEOPLE);
+    personId = Number(personId) || 0;
+    if (!(personId >= 2 && personId <= sh.getLastRow() && str_(sh.getRange(personId, 1).getValue()) === str_(name))) throw new Error('找不到這個人，請重新整理後台');
+    sh.getRange(personId, 6).setValue(flag ? 'v' : '');
+    return true;
+  });
+}
+
+/** 後台儲存大獎設定。 */
+function apiSetJackpot(cfg) {
+  cfg = cfg || {};
+  return withLock_(function () {
+    const o = { mode: str_(cfg.mode), name: clean_(cfg.name, 40), base: Number(cfg.base), step: Number(cfg.step) };
+    PropertiesService.getScriptProperties().setProperty('jackpot', JSON.stringify(o));
+    return jackpot_();
+  });
 }
 
 /** 彩排完清空：清掉報到與祝福、刪除臨時加入的人與現場新增的禮物、清空中獎紀錄。原始名單與禮物會保留。 */

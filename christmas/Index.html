@@ -175,6 +175,30 @@ body:not(.idle) .ctrl{opacity:1}
 .r-go:disabled{filter:grayscale(.6);opacity:.6}
 .r-btn{background:rgba(255,240,220,.12);border:1px solid rgba(255,220,170,.35);color:#ffe9c9;padding:.5em 1em;border-radius:999px;font-size:clamp(13px,1.05vw,20px)}
 .r-info{color:#d9c38f;font-size:clamp(13px,1.1vw,21px)}
+/* 大獎紅包：顯示目前抽中機率 */
+.r-mid{display:flex;align-items:center;justify-content:space-between;gap:2vw;position:relative;z-index:3;flex-wrap:wrap}
+.jp{display:flex;align-items:center;gap:.55em;padding:.25em 1.1em .25em .55em;border-radius:999px;position:relative;margin-left:auto;
+  background:linear-gradient(135deg,#e2303f,#9c1222 70%);border:2px solid #ffd66e;color:#fff3d6;font-size:clamp(15px,1.4vw,27px);
+  box-shadow:0 0 0 .35em rgba(255,214,110,.14),0 .5em 1.8em rgba(214,40,57,.55);animation:jpglow 2.2s ease-in-out infinite alternate}
+.jp[hidden]{display:none}
+@keyframes jpglow{to{box-shadow:0 0 0 .5em rgba(255,214,110,.24),0 .5em 2.6em rgba(255,120,90,.75)}}
+.jp-env{font-size:2.1em;line-height:1;animation:sway 1.8s ease-in-out infinite alternate;filter:drop-shadow(0 0 .3em rgba(255,214,110,.6))}
+.jp-name{display:block;font-family:var(--serif);font-weight:900;letter-spacing:.06em;line-height:1.15;color:#ffe9a8}
+.jp-sub{display:block;font-size:.6em;letter-spacing:.12em;opacity:.9}
+.jp-pct{font-family:var(--serif);font-weight:900;font-size:2.15em;line-height:1;color:#ffd66e;text-shadow:0 0 .4em rgba(255,214,110,.75);font-variant-numeric:tabular-nums;white-space:nowrap}
+.jp-pct small{font-size:.5em;margin-left:.05em}
+.jp-num{display:inline-block}
+.jp-num.bump{animation:jpbump .8s}
+@keyframes jpbump{30%{transform:scale(1.5);color:#fff;text-shadow:0 0 .6em #fff}}
+.jp-plus{position:absolute;right:.4em;top:-.4em;font-family:var(--serif);font-weight:900;color:#ffd66e;text-shadow:0 0 .4em rgba(0,0,0,.5);pointer-events:none;animation:jpplus 1.4s ease-out forwards}
+@keyframes jpplus{from{opacity:1;transform:translateY(0) scale(1.2)}to{opacity:0;transform:translateY(-2.2em) scale(1)}}
+.jp.hot{animation:jpshake .18s linear infinite}
+@keyframes jpshake{0%,100%{transform:none}25%{transform:rotate(-1.2deg)}75%{transform:rotate(1.2deg)}}
+.jp.won{background:linear-gradient(135deg,#ffd66e,#f19a2e);color:#5a0d14}
+.jp.won .jp-name{color:#8e1b22}
+.r-slot.jpwin .g-card{background:linear-gradient(155deg,#ff5a66,#c8182a 60%,#8e1020);color:#fff3c4;border-color:#ffd66e;box-shadow:0 0 0 .6vmin #ffd66e,0 0 70px rgba(255,90,90,.85)}
+.r-slot.jpwin .g-card .gf{color:#ffe08a}
+.r-slot.jpwin .g-card::before{content:"🧧"}
 .r-stage{flex:1;min-height:0;display:grid;gap:2.2vmin;justify-content:center;align-content:center;position:relative;z-index:2;margin-bottom:7vh}
 .r-hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--serif);font-size:clamp(24px,3vw,56px);color:#f3e2b3;line-height:1.6}
 .r-hint big{display:block;font-size:2.2em;letter-spacing:.2em;animation:sway 2s ease-in-out infinite alternate}
@@ -373,7 +397,7 @@ const Mock = (() => {
     const now = Date.now();
     return {
       version: now,
-      people: NAMES.map((n, i) => ({ id: i + 2, name: n, time: i < THANKS.length ? now - (THANKS.length - i) * 97000 : 0, thanks: THANKS[i] || '', to: i < THANKS.length ? TO[i] : '', walkin: false, role: i % 3 === 2 ? '新朋友' : i === 7 ? '慕道友' : i === 30 ? '' : '基督徒' })),
+      people: NAMES.map((n, i) => ({ id: i + 2, name: n, time: i < THANKS.length ? now - (THANKS.length - i) * 97000 : 0, thanks: THANKS[i] || '', to: i < THANKS.length ? TO[i] : '', walkin: false, noDraw: i === 1 || i === 4, role: i % 3 === 2 ? '新朋友' : i === 7 ? '慕道友' : i === 30 ? '' : '基督徒' })),
       gifts: GIFTS.map((g, i) => ({ id: i + 2, name: g[0], qty: g[1], giver: g[2], onsite: false })),
       winners: []
     };
@@ -383,16 +407,20 @@ const Mock = (() => {
     return mem || (mem = seed());
   }
   function save(db) { db.version = Date.now(); mem = db; try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
+  const JP_DEF = { mode: 'tease', name: '🧧 $500 大紅包', base: 10, step: 1 };
+  const jpOf = db => Object.assign({}, JP_DEF, db.jp || {});
   function state(db) {
     const used = {}; db.winners.forEach(w => used[w.giftId] = (used[w.giftId] || 0) + 1);
+    const jp = jpOf(db);
+    const gifts = db.gifts.filter(g => g.name !== jp.name).map(g => Object.assign({}, g, { remaining: Math.max(0, g.qty - (used[g.id] || 0)) }));
+    if (jp.mode === 'pool') gifts.push({ id: 1, name: jp.name, qty: 1, giver: '', onsite: false, jackpot: true, remaining: Math.max(0, 1 - (used[1] || 0)) });
     return {
       version: db.version,
-      people: db.people.map(p => ({ id: p.id, name: p.name, checkedIn: !!p.time, time: p.time, thanks: p.thanks, to: p.to || '', walkin: p.walkin, role: p.role || '' })),
-      gifts: db.gifts.map(g => Object.assign({}, g, { remaining: Math.max(0, g.qty - (used[g.id] || 0)) })),
-      winners: db.winners.slice()
+      people: db.people.map(p => ({ id: p.id, name: p.name, checkedIn: !!p.time, time: p.time, thanks: p.thanks, to: p.to || '', walkin: p.walkin, noDraw: !!p.noDraw, role: p.role || '' })),
+      gifts, winners: db.winners.slice(), jackpot: jp
     };
   }
-  const eligibleOf = (s, ex = []) => { const won = new Set(s.winners.map(w => w.personId).concat(ex)); return s.people.filter(p => p.checkedIn && !won.has(p.id)); };
+  const eligibleOf = (s, ex = []) => { const won = new Set(s.winners.map(w => w.personId).concat(ex)); return s.people.filter(p => p.checkedIn && !p.noDraw && !won.has(p.id)); };
   const uid = () => Math.random().toString(36).slice(2, 10);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const api = {
@@ -429,6 +457,14 @@ const Mock = (() => {
       let w = null;
       if (pool.length) { const p = pick(pool); w = { id: uid(), time: Date.now(), name: p.name, personId: p.id, gift: old.gift, giftId: old.giftId, batch: old.batch }; db.winners.push(w); }
       save(db); return { removed: old, winner: w };
+    },
+    apiSetNoDraw(id, name, flag) {
+      const db = load(), p = db.people.find(x => x.id === id && x.name === name);
+      if (!p) throw new Error('找不到這個人'); p.noDraw = !!flag; save(db); return true;
+    },
+    apiSetJackpot(c) {
+      const db = load(); db.jp = { mode: ['tease', 'pool', 'off'].includes(c.mode) ? c.mode : 'tease', name: String(c.name || '').trim() || JP_DEF.name, base: Math.max(0, Math.min(99, +c.base || 0)), step: Math.max(0, Math.min(20, +c.step || 0)) };
+      save(db); return db.jp;
     },
     apiUndoWinner(wid) {
       const db = load(), i = db.winners.findIndex(w => w.id === wid);
@@ -1014,6 +1050,11 @@ function viewScreen() {
   const num = el('input', { class: 'r-num', type: 'number', min: 1, value: 5 });
   const goBtn = el('button', { class: 'r-go', onclick: doDraw }, '開始抽獎！');
   const info = el('div', { class: 'r-info' });
+  const jpName = el('b', { class: 'jp-name' }), jpSub = el('small', { class: 'jp-sub' }), jpNum = el('span', { class: 'jp-num', text: '10' });
+  const jpPct = el('div', { class: 'jp-pct' }, jpNum, el('small', { text: '%' }));
+  const jpCard = el('div', { class: 'jp' }, el('div', { class: 'jp-env', text: '🧧' }), el('div', {}, jpName, jpSub), jpPct);
+  jpCard.hidden = true;
+  let jpShown = null;
   const stage = el('div', { class: 'r-stage' });
   const hint = () => el('div', { class: 'r-hint' }, el('div', {}, el('big', { text: '🎄🎁🎄' }), '聖誕禮物準備好了！', el('br'), '選好禮物和人數，按「開始抽獎」或空白鍵'));
   stage.append(hint());
@@ -1029,7 +1070,7 @@ function viewScreen() {
       goBtn,
       el('button', { class: 'r-btn', onclick: showList }, '📜 中獎名單'),
       el('button', { class: 'r-btn', onclick: () => toggleRaffle(false) }, '🎄 回祝福牆')),
-    info, stage);
+    el('div', { class: 'r-mid' }, info, jpCard), stage);
 
   new FX(raffleSnow, 70, .8);
   function treesSvg() {
@@ -1066,7 +1107,7 @@ function viewScreen() {
     if (!st) return [];
     const ids = new Set(st.winners.filter(w => w.personId).map(w => w.personId));
     const names = new Set(st.winners.filter(w => !w.personId).map(w => w.name));
-    return st.people.filter(p => p.checkedIn && !ids.has(p.id) && !names.has(p.name));
+    return st.people.filter(p => p.checkedIn && !p.noDraw && !ids.has(p.id) && !names.has(p.name));
   }
   function giftLeft(id) { return id ? ((st.gifts.find(g => g.id === id) || {}).remaining || 0) : st.gifts.reduce((a, g) => a + g.remaining, 0); }
   function updateRaffleInfo() {
@@ -1075,7 +1116,30 @@ function viewScreen() {
     sel.replaceChildren(el('option', { value: '0' }, `🎲 隨機分配所有禮物（剩 ${total} 份）`),
       ...st.gifts.filter(g => g.remaining > 0 || String(g.id) === prev).map(g => el('option', { value: String(g.id) }, `${g.name}（剩 ${g.remaining}）`)));
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
-    info.textContent = `可抽獎 ${eligible().length} 人（已報到、還沒中獎）　·　剩餘禮物 ${total} 份　·　已中獎 ${st.winners.length} 人`;
+    const staff = st.people.filter(p => p.checkedIn && p.noDraw).length;
+    info.textContent = `可抽獎 ${eligible().length} 人（已報到、還沒中獎${staff ? `，不含同工 ${staff} 人` : ''}）　·　剩餘禮物 ${total} 份　·　已中獎 ${st.winners.length} 人`;
+    updateJackpot();
+  }
+  /* 大獎：tease = 只顯示機率（10% 起，每抽出一份 +1%），pool = 已放進獎池，off = 不顯示 */
+  const isJackpot = w => !!(w && st && st.jackpot && (w.giftId === 1 || w.gift === st.jackpot.name));
+  function updateJackpot() {
+    const j = st && st.jackpot;
+    jpCard.hidden = !j || j.mode === 'off';
+    if (jpCard.hidden) { jpShown = null; return; }
+    jpName.textContent = j.name.replace(/^🧧\s*/, '');
+    const won = j.mode === 'pool' && st.winners.find(isJackpot);
+    jpCard.classList.toggle('won', !!won);
+    jpPct.hidden = !!won;
+    if (won) { jpSub.textContent = `🎉 恭喜 ${won.name} 抽中！`; jpShown = null; return; }
+    if (j.mode === 'pool') { const t = giftLeft(0); jpSub.textContent = '已放入獎池！下一份抽中機率'; setJp(t ? Math.max(1, Math.round(100 / t)) : 0); }
+    else { jpSub.textContent = `目前抽中機率・每抽出一份 +${j.step}%`; setJp(Math.min(99, j.base + j.step * st.winners.length)); }
+  }
+  function setJp(v) {
+    if (jpShown === v) return;
+    const from = jpShown; jpShown = v;
+    if (from === null) { jpNum.textContent = v; return; }
+    tween(jpNum, from, v);
+    if (v > from) { const p = el('div', { class: 'jp-plus', text: `+${v - from}%` }); jpCard.append(p); setTimeout(() => p.remove(), 1500); }
   }
   function suggestCount() {
     const id = Number(sel.value) || 0;
@@ -1117,10 +1181,13 @@ function viewScreen() {
       for (const s of getSlots()) if (s.spinning) s.tag.textContent = names.length ? pick(names) : '？';
     }, 90);
   }
-  function reveal(s, w, i) {
+  function reveal(s, w, i, fresh) {
     s.spinning = false; s.w = w;
-    s.nm.textContent = w.name; s.gf.textContent = '🎁 ' + w.gift;
-    s.node.classList.remove('spin', 'hot', 'won', 'none'); void s.node.offsetWidth; s.node.classList.add('won');
+    const jp = isJackpot(w);
+    s.nm.textContent = w.name; s.gf.textContent = jp ? w.gift : '🎁 ' + w.gift;
+    s.node.classList.remove('spin', 'hot', 'won', 'none', 'jpwin'); void s.node.offsetWidth; s.node.classList.add('won');
+    if (jp) { s.node.classList.add('jpwin'); setTimeout(() => fx.rain(160), 300); }
+    else if (fresh && st.jackpot && st.jackpot.mode === 'tease' && jpShown !== null) setJp(Math.min(99, jpShown + st.jackpot.step));
     const r = s.node.getBoundingClientRect();
     setTimeout(() => fx.burst(r.left + r.width / 2, r.top + r.height * .45, 26, .85), 180);
     Sound.ping(i);
@@ -1134,19 +1201,20 @@ function viewScreen() {
     if (!left) { toast('這個禮物已經抽完了'); return; }
     const n = Math.min(Math.max(1, parseInt(num.value) || 1), pool.length, left);
     if (n < (parseInt(num.value) || 1)) toast(`只剩 ${n} 個名額，這次抽 ${n} 位`);
-    drawing = true; goBtn.disabled = true; Sound.startMusic();
+    drawing = true; goBtn.disabled = true; Sound.startMusic(); jpCard.classList.add('hot');
     sleigh.classList.remove('go'); void sleigh.offsetWidth; sleigh.classList.add('go');
     const slotsR = layoutStage(n);
     const spin = spinNames(() => slotsR);
     let res;
     try { [res] = await Promise.all([call('apiDraw', giftId, n), wait(2600)]); }
-    catch (e) { clearInterval(spin); Sound.stopMusic(true); drawing = false; goBtn.disabled = false; stage.replaceChildren(el('div', { class: 'r-hint', text: '抽獎失敗：' + errMsg(e) })); return; }
+    catch (e) { clearInterval(spin); Sound.stopMusic(true); drawing = false; goBtn.disabled = false; jpCard.classList.remove('hot'); stage.replaceChildren(el('div', { class: 'r-hint', text: '抽獎失敗：' + errMsg(e) })); return; }
     const ws = res.winners;
     slotsR.slice(ws.length).forEach(s => { s.spinning = false; s.node.remove(); });
     const gapMs = Math.max(160, Math.min(750, 3600 / Math.max(1, ws.length)));
+    jpCard.classList.remove('hot');
     if (slotsR[0]) { slotsR[0].node.classList.add('hot'); await wait(700); }
     for (let i = 0; i < ws.length; i++) {
-      reveal(slotsR[i], ws[i], i);
+      reveal(slotsR[i], ws[i], i, true);
       if (slotsR[i + 1]) { slotsR[i + 1].node.classList.add('hot'); await wait(gapMs); }
     }
     clearInterval(spin);
@@ -1212,6 +1280,14 @@ function viewAdmin() {
   const pplTable = el('div');
   const gName = el('input', { placeholder: '禮物名稱' }), gQty = el('input', { type: 'number', min: 1, value: 1, style: 'width:70px' }), gGiver = el('input', { placeholder: '提供者' });
   const resetIn = el('input', { placeholder: '輸入「重設」' });
+  const jpMode = el('select', {}, el('option', { value: 'tease' }, '第 1、2 次：只顯示機率（絕對抽不到）'), el('option', { value: 'pool' }, '第 3 次：放進一般獎池（可以抽到）'), el('option', { value: 'off' }, '不顯示大獎'));
+  const jpNameIn = el('input', { placeholder: '大獎名稱', style: 'width:180px' });
+  const jpBase = el('input', { type: 'number', min: 0, max: 99, style: 'width:70px' }), jpStep = el('input', { type: 'number', min: 0, max: 20, style: 'width:70px' });
+  const jpStatus = el('div', { class: 'note' });
+  const jpBox = el('div', { class: 'box' }, el('h2', { text: '🧧 大獎設定' }), jpStatus,
+    el('div', { class: 'inline' }, jpMode, jpNameIn, el('span', { text: '起始機率' }), jpBase, el('span', { text: '% ・每抽出一份 +' }), jpStep, el('span', { text: '%' }),
+      el('button', { class: 'sbtn', onclick: saveJp }, '儲存')),
+    el('div', { class: 'muted', style: 'margin-top:8px;font-size:13px', text: '「只顯示機率」時，大獎不在獎池裡，系統不可能抽到它；投影幕只會顯示機率。「重設全部」會清空中獎紀錄，機率也會回到起始值。' }));
   $('#app').replaceChildren(el('div', { class: 'ad' },
     el('h1', { text: '🎄 聖誕節管理後台' }),
     el('nav', {},
@@ -1219,8 +1295,8 @@ function viewAdmin() {
       el('a', { href: pageUrl('screen'), target: '_blank' }, '🖥 投影幕'),
       el('a', { href: pageUrl('qr'), target: '_blank' }, '🔳 QR Code 海報'),
       URLS.sheet ? el('a', { href: URLS.sheet, target: '_blank' }, '📊 Google 試算表') : null),
-    stats, attBox, winBox,
-    el('div', { class: 'box' }, el('h2', { text: '👥 參加者' }), q, pplTable),
+    stats, jpBox, attBox, winBox,
+    el('div', { class: 'box' }, el('h2', { text: '👥 參加者' }), el('div', { class: 'muted', style: 'margin-bottom:8px;font-size:13px', text: '「抽獎」欄按一下可切換：🚫 不抽 = 同工，會報到但不會被抽到（也可以在試算表「參加者」F 欄打 v）。' }), q, pplTable),
     giftBox,
     el('div', { class: 'box' },
       el('h2', { text: '⚠️ 彩排後重設' }),
@@ -1241,7 +1317,9 @@ function viewAdmin() {
       el('div', { class: 'stat' }, el('b', { text: `${checked.length} / ${st.people.length}` }), el('span', { text: '已報到 / 總人數' })),
       el('div', { class: 'stat' }, el('b', { text: walk.length }), el('span', { text: '臨時加入' })),
       el('div', { class: 'stat' }, el('b', { text: `${leftG} / ${totalG}` }), el('span', { text: '剩餘禮物 / 總份數' })),
-      el('div', { class: 'stat' }, el('b', { text: st.winners.length }), el('span', { text: '已中獎' })));
+      el('div', { class: 'stat' }, el('b', { text: st.winners.length }), el('span', { text: '已中獎' })),
+      el('div', { class: 'stat' }, el('b', { text: checked.filter(p => !p.noDraw).length }), el('span', { text: `可抽獎（已報到・不含同工 ${checked.filter(p => p.noDraw).length}）` })));
+    renderJp();
 
     renderAttendance();
     winBox.replaceChildren(el('h2', { text: `🏆 中獎紀錄（${st.winners.length}）` }),
@@ -1262,9 +1340,10 @@ function viewAdmin() {
     const s = q.value.trim().toLowerCase();
     const won = new Map(st.winners.map(w => [w.personId || w.name, w.gift]));
     const list = st.people.filter(p => !s || p.name.toLowerCase().includes(s));
-    pplTable.replaceChildren(el('table', {}, el('tr', {}, ['姓名', '狀態', '聖誕祝福'].map(t => el('th', { text: t }))),
+    pplTable.replaceChildren(el('table', {}, el('tr', {}, ['姓名', '抽獎', '狀態', '聖誕祝福'].map(t => el('th', { text: t }))),
       list.map(p => el('tr', {},
         el('td', {}, p.name, p.walkin ? el('span', { class: 'tag', text: '臨時' }) : null),
+        el('td', {}, el('button', { class: 'sbtn' + (p.noDraw ? ' danger' : ''), style: 'white-space:nowrap', title: '按一下切換', onclick: () => toggleNoDraw(p) }, p.noDraw ? '🚫 不抽' : '🎁 可抽')),
         el('td', {}, p.checkedIn ? el('span', { class: 'tag ok', text: '✓ ' + hhmm(p.time) }) : el('button', { class: 'sbtn', onclick: () => checkInFor(p) }, '代為報到'),
           won.has(p.id) ? el('span', { class: 'tag', text: '🏆 ' + won.get(p.id) }) : null),
         el('td', { text: (p.to ? `給 ${p.to}：` : '') + p.thanks })))));
@@ -1310,6 +1389,23 @@ function viewAdmin() {
     const t = prompt(`請輸入他的聖誕祝福：`, '');
     if (!t || t.trim().length < 2) return;
     try { await call('apiCheckIn', p.id, p.name, t.trim(), to.trim()); toast('已報到'); reload(); } catch (e) { toast(errMsg(e)); }
+  }
+  let jpFilled = false;
+  function renderJp() {
+    const j = st.jackpot; if (!j) { jpBox.hidden = true; return; }
+    if (!jpFilled) { jpMode.value = j.mode; jpNameIn.value = j.name; jpBase.value = j.base; jpStep.value = j.step; jpFilled = true; }
+    const won = st.winners.find(w => w.giftId === 1 || w.gift === j.name);
+    jpStatus.textContent = j.mode === 'off' ? '目前：不顯示大獎。'
+      : j.mode === 'tease' ? `目前：只顯示機率。投影幕顯示「${Math.min(99, j.base + j.step * st.winners.length)}%」（已抽出 ${st.winners.length} 份）。大紅包不在獎池，不會被抽到。`
+      : won ? `目前：已放入獎池，已由「${won.name}」抽中。` : '目前：已放入一般獎池（1 份），隨機分配時有機會抽到；也可以在投影幕的禮物選單單獨選它來抽。';
+  }
+  async function saveJp() {
+    const c = { mode: jpMode.value, name: jpNameIn.value.trim(), base: jpBase.value, step: jpStep.value };
+    if (c.mode === 'pool' && !confirm('確定把大獎放進獎池？之後抽獎就「有可能」抽到它。')) return;
+    try { await call('apiSetJackpot', c); jpFilled = false; toast('已儲存大獎設定'); reload(); } catch (e) { toast(errMsg(e)); }
+  }
+  async function toggleNoDraw(p) {
+    try { await call('apiSetNoDraw', p.id, p.name, !p.noDraw); toast(p.noDraw ? `${p.name} 改為可抽獎` : `${p.name} 設為不抽獎（同工）`); reload(); } catch (e) { toast(errMsg(e)); }
   }
   async function undo(w) {
     if (!confirm(`取消「${w.name}」抽中的「${w.gift}」？\n禮物會回到獎池。`)) return;
