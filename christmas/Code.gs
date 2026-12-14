@@ -1,14 +1,14 @@
 /**
- * 聖誕節 報到・祝福牆・抽獎 —— Google Apps Script 後端
+ * 聖誕節 報到・神蹟／願望牆・抽獎 —— Google Apps Script 後端
  *
  * 資料都存在這份 Google 試算表的三個工作表：
- *   參加者   ：姓名 | 報到時間 | 聖誕祝福 | 臨時加入 | 祝福對象 | 不抽獎（同工打 v，不會被抽到）
+ *   參加者   ：姓名 | 報到時間 | 分享內容 | 臨時加入 | 類型（神蹟／願望） | 不抽獎（同工打 v，不會被抽到）
  *   禮物     ：禮物 | 數量 | 提供者 | 現場新增
  *   中獎紀錄 ：時間 | 姓名 | 禮物 | 批次 | 參加者列 | 禮物列 | ID
  *
  * 網址用法（部署成「網頁應用程式」之後）：
  *   .../exec              報到頁（QR Code 指向這裡）
- *   .../exec?page=screen  投影幕：祝福牆 + 抽獎
+ *   .../exec?page=screen  投影幕：神蹟／願望牆 + 抽獎
  *   .../exec?page=admin   管理後台
  *   .../exec?page=qr      可列印的 QR Code 海報
  */
@@ -27,7 +27,9 @@ const SHEET_WINNERS = '中獎紀錄';
 const SHEET_ROLES = '身分';   // 選填：姓名 | 身分（基督徒／新朋友／慕道友…），用來做出席統計
 
 const HEADERS = {};
-HEADERS[SHEET_PEOPLE] = ['姓名', '報到時間', '聖誕祝福', '臨時加入', '祝福對象', '不抽獎'];
+HEADERS[SHEET_PEOPLE] = ['姓名', '報到時間', '分享內容', '臨時加入', '類型', '不抽獎'];
+// 舊版的欄位名稱，執行 setup() 時會自動改成新的
+const OLD_HEADERS = { '聖誕祝福': '分享內容', '祝福對象': '類型' };
 HEADERS[SHEET_GIFTS] = ['禮物', '數量', '提供者', '現場新增'];
 HEADERS[SHEET_WINNERS] = ['時間', '姓名', '禮物', '批次', '參加者列', '禮物列', 'ID'];
 HEADERS[SHEET_ROLES] = ['姓名', '身分'];
@@ -56,7 +58,7 @@ function setup() {
       // 舊的工作表：補上新增的欄位標題（例如「不抽獎」），不動到資料
       const h = HEADERS[name];
       const cur = sh.getRange(1, 1, 1, h.length).getValues()[0];
-      h.forEach(function (t, i) { if (!str_(cur[i])) sh.getRange(1, i + 1).setValue(t).setFontWeight('bold').setBackground('#f6e3c8'); });
+      h.forEach(function (t, i) { const c = str_(cur[i]); if (!c || OLD_HEADERS[c] === t) sh.getRange(1, i + 1).setValue(t).setFontWeight('bold').setBackground('#f6e3c8'); });
     }
   });
   if (!PropertiesService.getScriptProperties().getProperty('v')) bump_();
@@ -183,7 +185,7 @@ function apiCheckIn(personId, name, thanks, to) {
   thanks = clean_(thanks, 200);
   to = clean_(to, 30);
   if (!name) throw new Error('請輸入姓名');
-  if (thanks.length < 2) throw new Error('請寫一句聖誕祝福');
+  if (thanks.length < 2) throw new Error('請寫下你的分享');
   return withLock_(function () {
     const sh = sheet_(SHEET_PEOPLE);
     let row = 0;
@@ -298,7 +300,7 @@ function apiSetJackpot(cfg) {
   });
 }
 
-/** 彩排完清空：清掉報到與祝福、刪除臨時加入的人與現場新增的禮物、清空中獎紀錄。原始名單與禮物會保留。 */
+/** 彩排完清空：清掉報到與分享、刪除臨時加入的人與現場新增的禮物、清空中獎紀錄。原始名單與禮物會保留。 */
 function apiReset(confirmText) {
   if (confirmText !== '重設') throw new Error('請輸入「重設」兩個字確認');
   return withLock_(function () {
