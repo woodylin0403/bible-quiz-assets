@@ -35,8 +35,13 @@ HEADERS[SHEET_WINNERS] = ['時間', '姓名', '禮物', '批次', '參加者列'
 HEADERS[SHEET_ROLES] = ['姓名', '身分'];
 
 function doGet() {
-  setup();
-  return HtmlService.createHtmlOutputFromFile('Index')
+  ensureSetup_();
+  // 把網址直接放進網頁裡，手機打開時就少一次往返（人多時差很多）
+  const app = ScriptApp.getService().getUrl();
+  const boot = { app: app, checkin: CHECKIN_URL || app, sheet: SpreadsheetApp.getActive().getUrl(), music: RAFFLE_MUSIC_URL, cheer: CHEER_SOUND_URL };
+  const html = HtmlService.createHtmlOutputFromFile('Index').getContent()
+    .replace('/*__BOOT__*/', function () { return 'window.__BOOT=' + JSON.stringify(boot).replace(/</g, '\\u003c') + ';'; });
+  return HtmlService.createHtmlOutput(html)
     .setTitle('聖誕節・報到與抽獎')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -62,6 +67,14 @@ function setup() {
     }
   });
   if (!PropertiesService.getScriptProperties().getProperty('v')) bump_();
+}
+
+/** 每 6 小時最多檢查一次工作表，不必每個人打開網頁都檢查。 */
+function ensureSetup_() {
+  const c = CacheService.getScriptCache();
+  if (c.get('setup-ok')) return;
+  setup();
+  c.put('setup-ok', '1', 21600);
 }
 
 /** 有人直接改試算表時，讓投影幕知道要更新。 */
@@ -90,7 +103,7 @@ function uid_() { return Utilities.getUuid().slice(0, 8); }
 
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(25000);
+  lock.waitLock(30000);
   try {
     const r = fn();
     SpreadsheetApp.flush();
@@ -180,32 +193,75 @@ function apiPoll(v) {
   return readState_();
 }
 
-function apiCheckIn(personId, name, thanks, to) {
+/** 報到頁用的輕量名單（只讀「參加者」一張表，並快取），人多時比 apiState 快很多。 */
+function apiRoster() {
+  const v = getVersion_();
+  const cache = CacheService.getScriptCache(), key = 'roster:' + v;
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const people = [];
+  rows_(SHEET_PEOPLE).forEach(function (r, i) {
+    const name = str_(r[0]);
+    if (!name) return;
+    const t = ms_(r[1]);
+    people.push({ id: i + 2, name: name, checkedIn: t > 0, time: t, walkin: yes_(r[3]), to: str_(r[4]) });
+  });
+  const out = { version: v, people: people };
+  try { cache.put(key, JSON.stringify(out), 60); } catch (e) { /* 太大放不進快取也沒關係 */ }
+  return out;
+}
+
+/**
+ * 報到。token 是手機端每次送出產生的代號：網路不穩自動重送時，不會重複報到。
+ * - 從名單點名字（personId 對得上）：直接寫自己那一列，不用排隊。
+ * - 臨時加入：排隊處理；同名但已經報到的是「另一個人」，會新增一列，不會蓋掉別人的分享。
+ */
+function apiCheckIn(personId, name, thanks, to, token) {
   name = clean_(name, 40);
   thanks = clean_(thanks, 200);
   to = clean_(to, 30);
+  token = clean_(token, 40);
   if (!name) throw new Error('請輸入姓名');
   if (thanks.length < 2) throw new Error('請寫下你的分享');
-  return withLock_(function () {
-    const sh = sheet_(SHEET_PEOPLE);
+  const cache = CacheService.getScriptCache();
+  if (token) { const done = cache.get('ci:' + token); if (done) return JSON.parse(done); }
+  personId = Number(personId) || 0;
+  const sh = sheet_(SHEET_PEOPLE);
+  let res = null;
+
+  if (personId >= 2 && personId <= sh.getLastRow()) {
+    const cur = sh.getRange(personId, 1, 1, 5).getValues()[0];
+    if (str_(cur[0]) === name) {
+      sh.getRange(personId, 2, 1, 4).setValues([[cur[1] || new Date(), safe_(thanks), cur[3], safe_(to)]]);
+      SpreadsheetApp.flush();
+      bump_();
+      res = { id: personId, name: name, thanks: thanks, to: to };
+    }
+  }
+
+  if (!res) res = withLock_(function () {
+    const n = sh.getLastRow() - 1;
+    const vals = n > 0 ? sh.getRange(2, 1, n, 2).getValues() : [];
     let row = 0;
-    personId = Number(personId) || 0;
-    if (personId >= 2 && personId <= sh.getLastRow() && str_(sh.getRange(personId, 1).getValue()) === name) row = personId;
-    if (!row) {
-      const vals = rows_(SHEET_PEOPLE);
-      for (let i = 0; i < vals.length; i++) if (str_(vals[i][0]) === name) { row = i + 2; break; }
+    for (let i = 0; i < vals.length; i++) {
+      if (str_(vals[i][0]) !== name) continue;
+      // 從名單點進來（只是列號變了）→ 就是他本人；臨時加入 → 只認還沒報到的同名列
+      if (personId || !ms_(vals[i][1])) { row = i + 2; break; }
     }
     const now = new Date();
-    if (!row) {
-      sh.appendRow([safe_(name), now, safe_(thanks), '是', safe_(to)]);
-      row = sh.getLastRow();
-    } else {
-      const t = sh.getRange(row, 2).getValue();
+    if (row) {
+      const t = vals[row - 2][1];
       sh.getRange(row, 2, 1, 2).setValues([[t || now, safe_(thanks)]]);
       sh.getRange(row, 5).setValue(safe_(to));
+    } else {
+      sh.appendRow([safe_(name), now, safe_(thanks), '是', safe_(to)]);
+      row = sh.getLastRow();
     }
     return { id: row, name: name, thanks: thanks, to: to };
   });
+
+  if (token) try { cache.put('ci:' + token, JSON.stringify(res), 900); } catch (e) {}
+  return res;
 }
 
 function apiAddGift(name, qty, giver) {

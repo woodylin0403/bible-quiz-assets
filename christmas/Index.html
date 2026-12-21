@@ -335,6 +335,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 
 <script>
+/*__BOOT__*/
+</script>
+<script>
 'use strict';
 /* ====================================================================
  * 共用工具
@@ -399,6 +402,17 @@ function call(fn, ...args) {
   if (!GAS) return Mock.call(fn, args);
   return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
 }
+/* 人多時 Google 可能回「太多人同時使用」或排隊逾時：自動等一下再試（我們自己的中文提示錯誤不重試） */
+async function callRetry(fn, args, onRetry, tries = 6) {
+  for (let i = 0; ; i++) {
+    try { return await call(fn, ...args); }
+    catch (e) {
+      if (i >= tries - 1 || /^(請|找不到)/.test(errMsg(e))) throw e;
+      if (onRetry) onRetry(i + 1);
+      await new Promise(r => setTimeout(r, Math.min(8000, 1200 * 1.7 ** i) + Math.random() * 1500));
+    }
+  }
+}
 function getParams() {
   return new Promise(res => {
     if (GAS) google.script.url.getLocation(l => res(l.parameter || {}));
@@ -446,19 +460,23 @@ const Mock = (() => {
   }
   const eligibleOf = (s, ex = []) => { const won = new Set(s.winners.map(w => w.personId).concat(ex)); return s.people.filter(p => p.checkedIn && !p.noDraw && !won.has(p.id)); };
   const uid = () => Math.random().toString(36).slice(2, 10);
+  const TOKENS = {};
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const api = {
     apiAppUrl() { const b = location.href.split(/[?#]/)[0]; return { app: b, checkin: b, sheet: '' }; },
     apiState() { return state(load()); },
     apiPoll(v) { const db = load(); return v && v === db.version ? null : state(db); },
-    apiCheckIn(id, name, thanks, to) {
+    apiRoster() { const s = state(load()); return { version: s.version, people: s.people.map(p => ({ id: p.id, name: p.name, checkedIn: p.checkedIn, time: p.time, walkin: p.walkin, to: p.to })) }; },
+    apiCheckIn(id, name, thanks, to, token) {
       name = String(name || '').trim().slice(0, 40); thanks = String(thanks || '').trim().slice(0, 200); to = String(to || '').trim().slice(0, 30);
       if (!name) throw new Error('請輸入姓名'); if (thanks.length < 2) throw new Error('請寫下你的分享');
+      if (token && TOKENS[token]) return TOKENS[token];
+      if (window.__mockFail && window.__mockFail-- > 0) throw new Error('Service invoked too many times in a short time');
       const db = load();
-      let p = db.people.find(x => x.id === id && x.name === name) || db.people.find(x => x.name === name);
+      let p = db.people.find(x => x.id === id && x.name === name) || db.people.find(x => x.name === name && (id || !x.time));
       if (!p) { p = { id: Math.max(1, ...db.people.map(x => x.id)) + 1, name, time: 0, thanks: '', walkin: true }; db.people.push(p); }
       if (!p.time) p.time = Date.now();
-      p.thanks = thanks; p.to = to; save(db); return { id: p.id, name: p.name, thanks, to };
+      p.thanks = thanks; p.to = to; save(db); return token ? (TOKENS[token] = { id: p.id, name: p.name, thanks, to }) : { id: p.id, name: p.name, thanks, to };
     },
     apiAddGift(name, qty, giver) {
       name = String(name || '').trim(); if (!name) throw new Error('請輸入禮物名稱');
@@ -740,7 +758,8 @@ const pageUrl = p => URLS.app + (p ? '?page=' + p : '');
 
 (async function boot() {
   const params = await getParams();
-  try { URLS = await call('apiAppUrl'); } catch (e) { console.warn(e); }
+  if (window.__BOOT && window.__BOOT.app) URLS = window.__BOOT;
+  else try { URLS = await call('apiAppUrl'); } catch (e) { console.warn(e); }
   Sound.setCustom(URLS || {});
   const page = String(params.page || '').toLowerCase();
   if (page === 'screen') viewScreen();
@@ -771,16 +790,23 @@ function viewCheckin() {
 
   let people = [], lastName = '';
   const show = node => { main.replaceChildren(node); window.scrollTo(0, 0); };
-  async function load() { const st = await call('apiState'); people = st.people; }
+  async function load() { const st = await callRetry('apiRoster', []); people = st.people; }
+  // 記住這支手機報到過的人：再寫一次時更新原本那一筆，不會變成兩個人
+  const MINE = 'xmas-mine';
+  const mine = () => { try { return JSON.parse(localStorage.getItem(MINE) || '{}'); } catch (e) { return {}; } };
+  const remember = r => { try { const m = mine(); m[r.name] = r.id; localStorage.setItem(MINE, JSON.stringify(m)); } catch (e) {} };
 
   async function pickName() {
     const q = el('input', { class: 'search', type: 'search', placeholder: '🔍 輸入名字搜尋…', autocomplete: 'off' });
     const list = el('div', { class: 'names' }, el('div', { class: 'empty', text: '名單載入中…' }));
     const meta = el('div', { class: 'meta' });
     show(el('div', { class: 'panel' },
-      el('h2', { text: '請點選你的名字' }), q, meta, list,
-      el('button', { class: 'btn ghost', onclick: () => thanksForm(null, q.value.trim()) }, '名單上找不到我？臨時加入 ＋')));
-    try { await load(); } catch (e) { list.replaceChildren(el('div', { class: 'empty', text: '讀取名單失敗，請重新整理頁面' })); return; }
+      el('h2', { text: '請點選你的名字' }), q,
+      el('button', { class: 'btn ghost', onclick: () => thanksForm(null, q.value.trim()) }, '名單上找不到我？直接報到 ＋'),
+      meta, list));
+    try { await load(); } catch (e) { list.replaceChildren(el('div', { class: 'empty', text: '現在人有點多，請過幾秒重新整理頁面 🙏' })); return; }
+    // 沒有事先匯入名單（例如大型聚會）：直接請大家輸入名字
+    if (!people.some(p => !p.walkin)) return thanksForm(null, '', true);
     const render = () => {
       const raw = q.value.trim(), s = raw.toLowerCase();
       const hits = people.filter(p => !s || p.name.toLowerCase().includes(s));
@@ -800,10 +826,11 @@ function viewCheckin() {
     '': '先選上面的「神蹟分享」或「聖誕願望」，再寫在這裡 ✍️',
     '神蹟': '例如：考試前很焦慮，小組為我禱告後，結果比預期好很多，感謝主！',
     '願望': '例如：希望明年家人都能一起來教會過聖誕節！' };
-  function thanksForm(p, prefill = '') {
+  function thanksForm(p, prefill = '', open = false) {
     const walk = !p;
     const nameIn = walk ? el('input', { class: 'field', placeholder: '請輸入你的名字', maxLength: 20, value: prefill }) : null;
     let kind = p && KINDS[p.to] ? p.to : '';
+    let token = '';
     const ta = el('textarea', { class: 'field', maxLength: 150 });
     if (p && p.thanks) ta.value = p.thanks;
     const counter = el('div', { class: 'counter' });
@@ -821,10 +848,11 @@ function viewCheckin() {
       } }, t))); }
     };
     ta.addEventListener('input', upd); if (nameIn) nameIn.addEventListener('input', upd);
+    [ta, nameIn].forEach(n => n && n.addEventListener('input', () => { token = ''; }));
     show(el('div', { class: 'panel' },
-      el('button', { class: 'back', onclick: pickName }, '← 回名單'),
+      open ? null : el('button', { class: 'back', onclick: pickName }, '← 回名單'),
       walk ? el('h2', { text: '歡迎你！先告訴我們你的名字' }) : el('h2', { text: `嗨，${p.name} 👋` }),
-      p && p.checkedIn ? el('div', { class: 'note', text: `你已經在 ${hhmm(p.time)} 報到了 ✓ 可以修改你的分享` }) : null,
+      p && p.checkedIn ? el('div', { class: 'note', text: `你已經在 ${hhmm(p.time)} 報到了 ✓ ${p.thanks ? '可以修改你的分享' : '再寫一次會取代原本的分享'}` }) : null,
       nameIn,
       el('label', { class: 'label', text: '🎄 這個聖誕節，你想分享哪一個？（選一個）' }), el('div', { class: 'kinds' }, kindBtns),
       el('label', { class: 'label', text: '✍️ 寫下來，會出現在大螢幕上' }),
@@ -834,10 +862,13 @@ function viewCheckin() {
 
     async function go() {
       submit.disabled = true; submit.textContent = '送出中…';
+      const name = walk ? nameIn.value.trim() : p.name;
+      const id = p ? p.id : (mine()[name] || 0);
+      token = token || Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
       try {
-        const r = await call('apiCheckIn', p ? p.id : 0, walk ? nameIn.value.trim() : p.name, ta.value.trim(), kind);
-        lastName = r.name; done(r);
-      } catch (e) { toast(errMsg(e)); submit.disabled = false; submit.textContent = '再試一次'; }
+        const r = await callRetry('apiCheckIn', [id, name, ta.value.trim(), kind, token], n => { submit.textContent = `現在人比較多，自動重試中…（${n}）`; });
+        remember(r); lastName = r.name; done(r);
+      } catch (e) { toast(/^(請|找不到)/.test(errMsg(e)) ? errMsg(e) : '現在人比較多，請再按一次送出 🙏'); submit.disabled = false; submit.textContent = '再送出一次'; }
     }
   }
 
